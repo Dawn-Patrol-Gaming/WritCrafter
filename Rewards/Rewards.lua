@@ -641,8 +641,10 @@ end
 -- Empty bank slots (the ESO Plus bank's too, when subscribed), listed once: moves land a moment
 -- later, so asking for "the first empty slot" per item gives every item the same slot and only
 -- the first move goes through (seen 2026-11-11).
-local function EmptyBankSlots()
-    local slots = {}
+-- Also lists stacks with room left, by item link (only identical items stack), so a deposit
+-- tops up the bank's own stack before taking a new slot.
+local function BankSpace()
+    local empties, partial = {}, {}
     local bags = { BAG_BANK }
     if IsESOPlusSubscriber() then
         bags[#bags + 1] = BAG_SUBSCRIBER_BANK
@@ -650,11 +652,27 @@ local function EmptyBankSlots()
     for _, bagId in ipairs(bags) do
         for slotIndex = 0, GetBagSize(bagId) - 1 do
             if GetItemId(bagId, slotIndex) == 0 then
-                slots[#slots + 1] = { bagId, slotIndex }
+                empties[#empties + 1] = { bagId, slotIndex }
+            else
+                local count, maxCount = GetSlotStackSize(bagId, slotIndex)
+                if maxCount > 1 and count < maxCount then
+                    local link = GetItemLink(bagId, slotIndex)
+                    partial[link] = partial[link] or {}
+                    table.insert(partial[link], { bagId = bagId, slotIndex = slotIndex, room = maxCount - count })
+                end
             end
         end
     end
-    return slots
+    return empties, partial
+end
+
+-- Stack Bank After Depositing: once this visit's deposits have gone through (and the bank is
+-- still open), the game's own Stack All, which also tidies stacks split before.
+local function StackBankWhenDone(pending)
+    if not WC.settings.rewardStackBank or pending > 0 or not IsBankOpen() then
+        return
+    end
+    StackBag(BAG_BANK)
 end
 
 -- For a queued bank move or sale: forget the item once the server has done it. Until then it
@@ -674,33 +692,80 @@ local function OnOpenBank(_, bankBag)
     end
     DepositWritCurrency()
     local todo = State().rewardTodo
-    local moved = 0
-    local empties, nextEmpty = nil, 1
     local slots = BackpackSlots()
+
+    -- Plan every move first: onto the bank's stacks of the same item while they have room,
+    -- then into empty slots.
+    local moves = {}   -- { slotIndex, destBag, destSlot, quantity, uid (on an item's last move) }
+    local moved, full = 0, false
+    local empties, partial, nextEmpty
     for uid, entry in pairs(todo) do
-        if entry.action == Rewards.DEPOSIT then
+        if entry.action == Rewards.DEPOSIT and not full then
             local slotIndex = slots[uid]
+            local quantity = slotIndex and Takeable(slotIndex, entry) or 0
             if not slotIndex then
                 todo[uid] = nil
-            elseif Takeable(slotIndex, entry) > 0 then
-                empties = empties or EmptyBankSlots()
-                local dest = empties[nextEmpty]
-                if not dest then
-                    Say(WRITCRAFTER_REWARD_BANK_FULL)
-                    break
-                end
-                nextEmpty = nextEmpty + 1
-                local destBag, destSlot = dest[1], dest[2]
-                local quantity = Takeable(slotIndex, entry)
-                WC.Util.QueueMove(BAG_BACKPACK, slotIndex, destBag, destSlot, quantity, ForgetWhenDone(todo, uid))
-                moved = moved + 1
-            else
+            elseif quantity == 0 then
                 todo[uid] = nil   -- locked or set aside since: leave it
+            else
+                if not empties then
+                    empties, partial = BankSpace()
+                    nextEmpty = 1
+                end
+                local itemMoves = {}
+                for _, stack in ipairs(partial[GetItemLink(BAG_BACKPACK, slotIndex)] or {}) do
+                    if quantity == 0 then
+                        break
+                    end
+                    local take = zo_min(stack.room, quantity)
+                    if take > 0 then
+                        stack.room = stack.room - take
+                        quantity = quantity - take
+                        itemMoves[#itemMoves + 1] = { slotIndex, stack.bagId, stack.slotIndex, take }
+                    end
+                end
+                if quantity > 0 then
+                    local dest = empties[nextEmpty]
+                    if dest then
+                        nextEmpty = nextEmpty + 1
+                        itemMoves[#itemMoves + 1] = { slotIndex, dest[1], dest[2], quantity }
+                    else
+                        full = true   -- what fitted onto stacks still goes; the rest waits
+                    end
+                end
+                if #itemMoves > 0 then
+                    -- Forgotten only once the whole of it is in: a part left behind (no room)
+                    -- is tried again next visit.
+                    if not full then
+                        itemMoves[#itemMoves][5] = uid
+                    end
+                    for _, move in ipairs(itemMoves) do
+                        moves[#moves + 1] = move
+                    end
+                    moved = moved + 1
+                end
             end
         end
     end
-    if moved > 0 then
-        Say(WRITCRAFTER_REWARD_DEPOSITED, moved)
+    if full then
+        Say(WRITCRAFTER_REWARD_BANK_FULL)
+    end
+    if moved == 0 then
+        return
+    end
+    Say(WRITCRAFTER_REWARD_DEPOSITED, moved)
+
+    -- Sent one at a time (Util.QueueMove); the bank is stacked once the last has gone through.
+    local pending = #moves
+    for _, move in ipairs(moves) do
+        local forget = move[5] and ForgetWhenDone(todo, move[5])
+        WC.Util.QueueMove(BAG_BACKPACK, move[1], move[2], move[3], move[4], function(ok)
+            if forget then
+                forget(ok)
+            end
+            pending = pending - 1
+            StackBankWhenDone(pending)
+        end)
     end
 end
 

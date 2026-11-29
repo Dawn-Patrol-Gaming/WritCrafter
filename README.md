@@ -290,6 +290,9 @@ The settings themselves keep their explanations short; the details are here.
   writ and survey containers stay closed unless you choose Open; what they hold then follows
   its own setting.
 - Materials that go to the craft bag stay there.
+- **Deposits** top up the bank's own stack of the same item first, and only use a new slot for
+  the rest. **Stack Bank After Depositing** (on by default) then presses the bank's Stack All
+  for you once the deposits are in, which also tidies stacks split earlier.
 
 **Station markers**
 - Found from your house's furniture, without opening anything. Houses only.

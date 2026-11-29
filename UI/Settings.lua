@@ -286,6 +286,7 @@ local function RewardControls()
         { type = "header", name = GetString(WRITCRAFTER_HEADER_REWARDS) },
         Checkbox("rewardOpenBoxes", WRITCRAFTER_REWARD_OPEN, WRITCRAFTER_REWARD_OPEN_TOOLTIP),
         Checkbox("rewardSummary", WRITCRAFTER_REWARD_LIST, WRITCRAFTER_REWARD_LIST_TOOLTIP),
+        Checkbox("rewardStackBank", WRITCRAFTER_REWARD_STACK_BANK, WRITCRAFTER_REWARD_STACK_BANK_TOOLTIP),
         { type = "description", text = GetString(WRITCRAFTER_REWARD_ACTIONS_TEXT) },
     }
     for _, kind in ipairs(WC.Rewards.KINDS) do

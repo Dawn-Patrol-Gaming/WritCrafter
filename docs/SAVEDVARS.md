@@ -113,6 +113,7 @@ and which are not pruned key by key.
 |---|---|---|
 | `rewardOpenBoxes` | `true` | Open writ reward boxes as they arrive |
 | `rewardSummary` | `true` | List what each box gave in chat |
+| `rewardStackBank` | `true` | Stack Bank After Depositing: once a bank visit's reward deposits have gone through, `StackBag(BAG_BANK)`, the bank's own Stack All. (Deposits top up the bank's stacks of the same item first either way) |
 | `rewardActions` | `{}` | `[kind] = action`, one entry per reward kind you've changed from its default. A missing kind uses its default from `Rewards.KINDS` (table below) |
 
 Actions: `"leave"`, `"deposit"` (next bank visit), `"junk"` (now), `"sell"` (next merchant),

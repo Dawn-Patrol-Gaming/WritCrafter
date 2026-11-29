@@ -242,6 +242,8 @@ ZO_CreateStringId("WRITCRAFTER_REWARD_OPEN",                "Open Reward Boxes A
 ZO_CreateStringId("WRITCRAFTER_REWARD_OPEN_TOOLTIP",        "Open writ reward boxes as they arrive (out of combat, with 4 free backpack slots), so the actions below can sort what's inside.")
 ZO_CreateStringId("WRITCRAFTER_REWARD_LIST",                "List Box Contents in Chat")
 ZO_CreateStringId("WRITCRAFTER_REWARD_LIST_TOOLTIP",        "After each reward box, one chat line with what it gave and what was done with each item.")
+ZO_CreateStringId("WRITCRAFTER_REWARD_STACK_BANK",          "Stack Bank After Depositing")
+ZO_CreateStringId("WRITCRAFTER_REWARD_STACK_BANK_TOOLTIP",  "Once reward items have been deposited at a bank visit, Stack All is done for you, the same as the bank's own button.\nDeposits always top up stacks already in the bank first.")
 ZO_CreateStringId("WRITCRAFTER_REWARD_ACTIONS_TEXT",        "What happens to each kind of item from a writ reward box:\n- Deposit: to the bank, the next time you open it\n- Junk: marked as junk right away\n- Sell: at the next merchant\n- Deconstruct: at the next station that can, or a deconstruction assistant\n- Keep a Stack: keeps one full stack, sells what the boxes added beyond it\n\nOnly what the box gave is moved or sold. Locked, FCO ItemSaver-marked and writ items are never touched.\n\nMore in WritCrafter's README (in its add-on folder, and on its ESOUI page).")
 ZO_CreateStringId("WRITCRAFTER_REWARD_LEAVE",               "Leave in Bag")
 ZO_CreateStringId("WRITCRAFTER_REWARD_DEPOSIT",             "Deposit")

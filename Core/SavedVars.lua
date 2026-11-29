@@ -54,6 +54,7 @@ WC.DEFAULTS = {
     writStatusY       = false,
     rewardOpenBoxes   = true,       -- open writ reward boxes as they arrive
     rewardSummary     = true,       -- list what each box gave in chat
+    rewardStackBank   = true,       -- Stack All in the bank once reward deposits have gone through
     rewardActions     = {},         -- [reward kind] = WC.Rewards.* action; missing = the kind's default (Rewards.KINDS)
     stationMarkers    = "queued",   -- WC.Markers.OFF / ALL / QUEUED: markers over stations for master writs
     tooltip           = true,

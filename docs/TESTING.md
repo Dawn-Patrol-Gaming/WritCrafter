@@ -63,6 +63,25 @@ Deferred until the free Epic accounts have characters that can craft. Every craf
 
 Passed tests and what was learned, newest first.
 
+### Stacked deposits (2026-11-29)
+
+What changed: reward deposits top up the bank's existing stacks of the same item before taking an
+empty slot, and the new setting **Stack Bank After Depositing** (on by default) runs the bank's
+Stack All once the deposits are in (PLAN.md, milestone 6 step 4).
+
+**BS1, BS3 and BS5 passed 2026-11-29:** deposits went onto the bank's existing stack instead of a
+new slot; with the setting off, deposits still filled existing stacks but no Stack All followed;
+with nothing to deposit, no Stack All.
+
+**BS2 passed 2026-11-29:** with the setting on, the bank was stacked like the Stack All button
+once the deposits were in.
+
+**BS4 skipped (2026-11-29):** closing the bank straight after opening it still let every deposit
+and the Stack All finish first; a handful of moves goes through faster than the window can be
+closed. The cut-short path is the same one GR5 already passed (queued moves dropped on closing,
+no error), and Stack All is only sent while `IsBankOpen()` is true. Worth a look only if a very
+large deposit is ever interrupted.
+
 ### Writ gold (2026-11-23)
 
 **WG2, WG3, WG5 and WG7 passed 2026-11-23** with daily writs, in every combination of the two
