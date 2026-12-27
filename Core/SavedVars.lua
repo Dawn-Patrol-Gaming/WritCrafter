@@ -39,6 +39,7 @@ WC.DEFAULTS = {
     rolisClose        = true,       -- end the conversation after the last master writ is handed in
     rolisAcceptNext   = true,       -- then accept the next batch of crafted writs
     rolisStopOnSkill  = true,       -- stop handing in when a slotted skill reaches rank 4 (morph or max)
+    dailySkillNotice  = true,       -- say so when a slotted skill reaches rank 4 from a daily writ
     charityTurnIn     = true,       -- hand in crafted New Life charity writs at their crate or to Selvari Abello
     charityAcceptNext = true,       -- then accept the next crafted charity writ (one of each kind)
     -- Daily writ dialogs, per craft: accept at writ boards, turn in at delivery crates.

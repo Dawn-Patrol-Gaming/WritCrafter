@@ -105,6 +105,7 @@ and which are not pruned key by key.
 | `rolisClose` | `true` | End the conversation after the last master writ is handed in |
 | `rolisAcceptNext` | `true` | Then accept the next batch of crafted writs |
 | `rolisStopOnSkill` | `true` | Stop the turn-ins when a skill on the bar reaches rank 4 (can morph, or at its highest), end the conversation; the next batch is still accepted (fixed 2026-12-19: holding it back left nothing to hand in) (`Writs/Rolis.lua`) |
+| `dailySkillNotice` | `true` | Say so in chat, and with the large banner (On-Screen Notices), when a skill on the bar reaches rank 4 from turning in a daily writ. Nothing is stopped (`Writs/Rolis.lua`) |
 | `charityTurnIn` | bool | `true` | Turn In Charity Writs: at a delivery crate or Selvari Abello, hand in a crafted New Life charity writ (`Writs/Dialogs.lua`) |
 | `charityAcceptNext` | bool | `true` | Accept the Next Charity Writ After Turning In: when the turn-in conversation ends, accept the next crafted charity writ (one of each kind) |
 | `dailyAccept` | `{ [craft] = true }` for all 7 | Accept that craft's daily writ at writ boards |

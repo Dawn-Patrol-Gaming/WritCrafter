@@ -292,17 +292,61 @@ local TURN_IN_OPTIONS = {
 -- you can morph it or slot another before handing in the rest. Only the rank decides: the event's
 -- maxRank and GetAbilityProgressionXPInfo's "at morph" flag were tried first (2026-12-19) and
 -- stopped on every rank-up. morph is 0 for the base skill, 1 or 2 for a morph.
+--   Daily writs give that experience too. There, nothing needs stopping (each crate is its own
+-- conversation), so it's only announced; the setting is dailySkillNotice (asked 2026-12-27).
 local SKILL_LAST_RANK = 4
 local maxedSkill   -- { name, rank, canMorph }: reached since this conversation's turn-ins began
+
+-- The large banner with its sound, for a skill that reached its last rank.
+local function SkillBanner(canMorph, detail)
+    WC.Notices.Banner(GetString(canMorph and WRITCRAFTER_BANNER_SKILL_MORPH or WRITCRAFTER_BANNER_SKILL_MAX), detail)
+    if WC.settings.craftNotice then
+        PlaySound(SOUNDS.ABILITY_MORPH_AVAILABLE or SOUNDS.GENERAL_ALERT_ERROR)
+    end
+end
+
+-- Rank-ups and the turned-in quest are separate events, in no promised order, and one turn-in can
+-- bring several skills to rank 4: they're collected for a moment, then named together, if a daily
+-- writ was turned in around then.
+local SKILL_SETTLE_MS = 500
+local DAILY_SKILL_MS  = 3000   -- a daily writ this long before the rank-up is what brought it
+local reached = {}             -- skills at rank 4 not looked at yet
+
+local function AnnounceDailySkills()
+    local skills = reached
+    reached = {}
+    if not WC.Dialogs.DailyTurnedInSince(GetFrameTimeMilliseconds() - DAILY_SKILL_MS - SKILL_SETTLE_MS) then
+        return
+    end
+    maxedSkill = nil   -- not from Rolis: a round with him isn't stopped for it
+    if not WC.settings.dailySkillNotice then
+        return
+    end
+    local lines, canMorph = {}, false
+    for _, skill in ipairs(skills) do
+        canMorph = canMorph or skill.canMorph
+        lines[#lines + 1] = zo_strformat(skill.canMorph and WRITCRAFTER_DAILY_SKILL_MORPH or WRITCRAFTER_DAILY_SKILL_MAX,
+            skill.name, skill.rank)
+        WC.Log.Say(lines[#lines])
+    end
+    SkillBanner(canMorph, table.concat(lines, "\n"))
+end
 
 local function OnAbilityRankUpdate(_, progressionIndex, rank, maxRank, morph)
     local name = zo_strformat("<<1>>", GetAbilityProgressionAbilityInfo(progressionIndex, morph, rank))
     WC.Log.Debug("Skill rank up: %s, rank %s (maxRank %s, morph %s)", name, tostring(rank),
         tostring(maxRank), tostring(morph))
-    if not WC.settings.rolisStopOnSkill or (rank or 0) < SKILL_LAST_RANK then
+    if (rank or 0) < SKILL_LAST_RANK then
         return
     end
-    maxedSkill = { name = name, rank = rank, canMorph = morph == 0 }
+    local skill = { name = name, rank = rank, canMorph = morph == 0 }
+    if WC.settings.rolisStopOnSkill then
+        maxedSkill = skill
+    end
+    if not AtRolis() then
+        reached[#reached + 1] = skill
+        WC.Util.Later("DailySkills", SKILL_SETTLE_MS, AnnounceDailySkills)
+    end
 end
 
 -- Stops this conversation's turn-ins for a maxed skill: what's handed in so far is reported, and
@@ -315,16 +359,8 @@ local function StopForSkill()
     Say(maxedSkill.canMorph and WRITCRAFTER_ROLIS_SKILL_MORPH or WRITCRAFTER_ROLIS_SKILL_MAX,
         maxedSkill.name, maxedSkill.rank)
     -- And in the middle of the screen, with a sound, so it isn't missed in chat.
-    if maxedSkill.canMorph then
-        WC.Notices.Banner(GetString(WRITCRAFTER_BANNER_SKILL_MORPH),
-            zo_strformat(WRITCRAFTER_BANNER_SKILL_MORPH_DETAIL, maxedSkill.name))
-    else
-        WC.Notices.Banner(GetString(WRITCRAFTER_BANNER_SKILL_MAX),
-            zo_strformat(WRITCRAFTER_BANNER_SKILL_MAX_DETAIL, maxedSkill.name))
-    end
-    if WC.settings.craftNotice then
-        PlaySound(SOUNDS.ABILITY_MORPH_AVAILABLE or SOUNDS.GENERAL_ALERT_ERROR)
-    end
+    SkillBanner(maxedSkill.canMorph, zo_strformat(maxedSkill.canMorph and WRITCRAFTER_BANNER_SKILL_MORPH_DETAIL
+        or WRITCRAFTER_BANNER_SKILL_MAX_DETAIL, maxedSkill.name))
     maxedSkill = nil
     turnIn.count = 0
     -- The next batch is still accepted (accepting gives no experience), so after changing your

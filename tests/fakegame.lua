@@ -330,6 +330,7 @@ function IsValidQuestIndex(index) return Game.quests[index] ~= nil end
 function GetNumJournalQuests() local count = 0 for _ in pairs(Game.quests) do count = count + 1 end return count end
 function GetJournalQuestType(index) return Game.quests[index] and Game.quests[index].type end
 function GetJournalQuestName(index) return Game.quests[index] and Game.quests[index].name or "" end
+function GetJournalQuestInfo(index) return GetJournalQuestName(index), "" end
 function GetJournalQuestNumSteps() return 1 end
 function GetJournalQuestNumConditions(index) return Game.quests[index].isReady and 1 or #Game.quests[index].tasks end
 function GetJournalQuestConditionInfo(index, _, i)
@@ -360,7 +361,13 @@ end
 function Game.FinishQuest(index)
     local quest = Game.quests[index]
     Game.quests[index] = nil
+    -- rankUps: skills that get better from it, { { skill, rank, morph } }; the game promises no order.
+    local function RankUps()
+        for _, up in ipairs(quest.rankUps or {}) do Game.Fire(EVENT_ABILITY_PROGRESSION_RANK_UPDATE, up[1], up[2], 4, up[3]) end
+    end
+    if quest.isRankFirst then RankUps() end
     Game.Fire(EVENT_QUEST_COMPLETE, quest.name, 50, 0, 0, 0, quest.type)
+    if not quest.isRankFirst then RankUps() end
     for _, task in ipairs(quest.tasks) do Game.TakeItem(task.itemId, task.max) end
     if quest.gold then Game.Pay(CURT_MONEY, quest.gold, CURRENCY_CHANGE_REASON_QUEST_REWARD) end
     if quest.vouchers then Game.Pay(CURT_WRIT_VOUCHERS, quest.vouchers, CURRENCY_CHANGE_REASON_QUEST_REWARD) end
@@ -556,6 +563,7 @@ end
 function GetSlotBoundId(slot) return slot == 3 and 77 or 0 end
 function GetAbilityProgressionXPInfoFromAbilityId() return true, 5 end
 function GetAbilityProgressionInfo() return "Annulment", 0, Game.skillRank or 1 end
+function GetAbilityProgressionAbilityInfo(index) return "Skill" .. index end
 local onScene
 local scene = { GetName = function() return Game.menu or "hud" end }
 SCENE_MANAGER = {

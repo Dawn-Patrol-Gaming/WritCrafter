@@ -131,9 +131,10 @@ local function AcceptedToCraft(craft)
     return quests
 end
 
+-- For Rolis: New Life charity writs are handed in elsewhere.
 local function CountReadyQuests()
     local count = 0
-    for _, entry in ipairs(WC.Master.Accepted()) do if entry.condition == nil then count = count + 1 end end
+    for _, entry in ipairs(WC.Master.Accepted()) do if entry.condition == nil and not entry.writ.charity then count = count + 1 end end
     return count
 end
 
@@ -150,12 +151,16 @@ end
 -- Crafts with a finished writ in the backpack that could be accepted now.
 local function CountAcceptable()
     local held, crafts = {}, {}
-    for _, entry in ipairs(WC.Master.Accepted()) do held[entry.writ.craft] = true end
+    for _, entry in ipairs(WC.Master.Accepted()) do if not entry.writ.charity then held[entry.writ.craft] = true end end
     for slotIndex in Slots(BAG_BACKPACK) do
         if GetItemType(BAG_BACKPACK, slotIndex) == ITEMTYPE_MASTER_WRIT and not WC.Inventory.IsProtected(BAG_BACKPACK, slotIndex) then
             local writ = WC.Master.Parse(GetItemLink(BAG_BACKPACK, slotIndex))
             local status = writ and WC.Reservations.GetWritStatus(WC.Util.UniqueId(BAG_BACKPACK, slotIndex))
-            if status and status.crafted and status.inBackpack >= status.required and not held[writ.craft] then crafts[writ.craft] = true end
+            -- Of a stack of the same writ, one writ's worth is enough.
+            if status and status.crafted and status.inBackpack >= status.required / (status.writs or 1) and not writ.charity
+                and not held[writ.craft] then
+                crafts[writ.craft] = true
+            end
         end
     end
     return CountOf(crafts)

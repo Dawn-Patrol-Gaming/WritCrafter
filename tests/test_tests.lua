@@ -246,21 +246,84 @@ Check("handed in, conversation over, next one accepted", GetSlotStackSize(BAG_BA
 Game.Wait(28)
 Passes("MW2") Passes("MW3") Passes("AX5")
 
--- With On-Screen Notices off there's no banner at all, only chat (part of SK7).
-WC.settings.craftNotice = false
-WC.Notices.Banner("Something", "")
-Check("On-Screen Notices off: no banner", rawget(_G, "WritCrafterBanner") == nil or WritCrafterBanner:IsHidden() or WritCrafterBanner.title:GetText() ~= "Something")
-
--- Skill ranks: written down with what was on screen.
-WC.settings.craftNotice = true
-Game.FinishQuest(Game.AddQuest(DailyWrit({})))
-Game.Fire(EVENT_ABILITY_PROGRESSION_RANK_UPDATE, 5, 4, 4, 0)
-WC.Notices.Banner("Skill Ready to Morph", "")
-Game.Wait(8)
-local rankUp = setmetatable({ entries = Entries() }, Session):First("rank up")
-Check("rank 4 after a daily writ, with its banner", rankUp and rankUp.during .. " " .. rankUp.banner, "daily Skill Ready to Morph")
-Passes("SK8", "not seen")
 NoMistakes("Rolis")
+
+-- Levelling skills with writs ----------------------------------------------------------------------------------------------------
+
+print("\nSkills from daily writs")
+-- What the banner says after handing in a daily writ that brings these skills up, "" without one.
+local function AfterDaily(rankUps, changes)
+    if rawget(_G, "WritCrafterBanner") then WritCrafterBanner:SetHidden(true) end
+    local quest = DailyWrit({})
+    quest.rankUps = rankUps
+    for name, value in pairs(changes or {}) do quest[name] = value end
+    Game.FinishQuest(Game.AddQuest(quest))
+    Game.Wait(2)
+    local banner = rawget(_G, "WritCrafterBanner")
+    local text = banner and not banner:IsHidden() and banner.title:GetText() .. "|" .. banner.detail:GetText() or ""
+    Game.Wait(8)
+    return text
+end
+local MORPH = "Skill1 can be morphed now. Morph it or slot another skill before the next writ."
+WC = Login()
+Check("rank 3: nothing", AfterDaily({ { 1, 3, 0 } }), "")
+Check("rank 4 of a base skill", AfterDaily({ { 1, 4, 0 } }), "Skill Ready to Morph|" .. MORPH)
+Check("  also in chat", Said(MORPH))
+Check("rank 4 of a morph", AfterDaily({ { 2, 4, 1 } }), "Skill at Its Highest Rank|Skill2 reached rank 4, its highest. Slot another skill before the next writ.")
+Check("two at once: both named", AfterDaily({ { 1, 4, 0 }, { 2, 4, 2 } }), "Skill Ready to Morph|" .. MORPH
+    .. "\nSkill2 reached rank 4, its highest. Slot another skill before the next writ.")
+Check("the game tells of the rank first", AfterDaily({ { 1, 4, 0 } }, { isRankFirst = true }), "Skill Ready to Morph|" .. MORPH)
+Check("another kind of quest: nothing", AfterDaily({ { 1, 4, 0 } }, { name = "The Lost Sheep", type = 1 }), "")
+Passes("SK8") Passes("SK9")
+Game.chat = {}
+WC.settings.craftNotice = false
+Check("On-Screen Notices off: no banner", AfterDaily({ { 1, 4, 0 } }), "")
+Check("  but in chat", Said(MORPH))
+WC.settings.craftNotice, WC.settings.dailySkillNotice, Game.chat = true, false, {}
+Check("setting off: nothing", AfterDaily({ { 1, 4, 0 } }), "")
+Check("  and not in chat", Said(MORPH), false)
+NoMistakes("skills from daily writs")
+
+print("\nSkills at Rolis")
+-- Two master writs, so that there's something left to stop. The second goes by another name: one of each at a time.
+local function TwoMasters(rankUps)
+    for i, name in ipairs({ "A Masterful Feast", "A Masterful Weapon" }) do
+        local quest = ZO_DeepTableCopy(Game.items[WRIT].gives)
+        quest.name, quest.rankUps = name, i == 1 and rankUps or nil
+        Game.AddQuest(quest)
+    end
+    Game.Put(BAG_BACKPACK, STEW, 16)
+    Game.UpdateTasks()
+    Game.Talk(ROLIS)
+    Game.Wait(5)
+    local left = GetNumJournalQuests()
+    Game.Leave()
+    Game.Wait(28)
+    return left
+end
+WC = Login()
+Game.skillRank = 4
+AfterDaily({ { 1, 4, 0 } })
+Check("a skill from a daily writ doesn't stop Rolis", TwoMasters(), 0)
+Passes("SK4") Passes("MW2")
+Check("rank 4 at Rolis stops, one is left", TwoMasters({ { 1, 4, 0 } }), 1)
+Check("  with the Rolis text only", Said("Turn-ins stopped: Skill1 can be morphed now") and WritCrafterBanner.detail:GetText(),
+    "Skill1: turn-ins stopped. Morph it or slot another skill, then talk to Rolis again.")
+Passes("SK1")
+Game.Talk(ROLIS)
+Game.Wait(5)
+Check("  talking to him again carries on", GetNumJournalQuests(), 0)
+Game.Leave()
+Game.Wait(28)
+WC = Login({ craftNotice = false })
+WritCrafterBanner:SetHidden(true)
+Check("notices off: still stops", TwoMasters({ { 1, 4, 1 } }), 1)
+Check("  without a banner", WritCrafterBanner:IsHidden())
+Passes("SK7")
+WC = Login({ rolisStopOnSkill = false })
+Check("setting off: doesn't stop", TwoMasters({ { 1, 4, 0 } }), 0)
+Game.skillRank = nil
+NoMistakes("skills at Rolis")
 
 -- Without ESO Plus, low skill, unknown recipe --------------------------------------------------------------------------------
 

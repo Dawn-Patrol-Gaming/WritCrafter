@@ -420,8 +420,22 @@ local function OnConversationUpdated()
     Page.Schedule("page")
 end
 
+-- When a daily writ was last turned in, by WritCrafter or by hand.
+local dailyTurnedInMs
+
+local function OnQuestComplete(_, questName, _, _, _, _, questType)
+    if questType == QUEST_TYPE_CRAFTING and Dialogs.WritCraft(questName) then
+        dailyTurnedInMs = GetFrameTimeMilliseconds()
+    end
+end
+
+function Dialogs.DailyTurnedInSince(ms)
+    return dailyTurnedInMs ~= nil and dailyTurnedInMs >= ms
+end
+
 function Dialogs.Init()
     local namespace = WC.name .. "Dialogs"
+    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_COMPLETE, OnQuestComplete)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_BEGIN, OnChatterBegin)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_END, OnChatterEnd)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CONVERSATION_UPDATED, OnConversationUpdated)

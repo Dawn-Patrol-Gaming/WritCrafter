@@ -134,6 +134,9 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
   crafting new ones. Reagents an alchemy writ asks you to *acquire* are taken from the bank.
 - **Status strip:** a row of seven craft icons near your health bar: amber to craft, cyan crafted,
   green turned in. Drag it anywhere.
+- **Levelling skills with writs:** when a skill on your bar reaches rank 4 (ready to morph, or at
+  its highest) from turning in a daily writ, a large message says so, so you can morph it or slot
+  another before the next one (setting, on by default).
 
 ### Master writs
 
@@ -233,7 +236,7 @@ switch to **This Character Only** under General; it starts from a copy of the sh
 | Section | What's in it |
 |---|---|
 | Crafting | On-screen notices, sounds, leaving the station afterwards |
-| Daily Writs | Crafting, using stored items, handing over excluded reagents, boards and crates per craft, the status strip |
+| Daily Writs | Crafting, using stored items, handing over excluded reagents, boards and crates per craft, the skill rank message, the status strip |
 | Master Writs | Crafting, taking items out of storage, Rolis turn-ins, the accept guard, station markers, writ tooltips, mimic stones, max gold per voucher, gold writs, material exclusions, price ceilings |
 | Writ Rewards | Opening boxes, the chat summary, and an action for each kind of reward |
 | Inventory Icons | Each badge on or off, and their position |

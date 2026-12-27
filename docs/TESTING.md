@@ -10,6 +10,9 @@ git history.
 
 ## To do
 
+**Since 2026-12-27 the open tests are on the page Test Plan in BookStack (book WritCrafter).** Most are
+judged by Addon Test Log or run offline (`tests/`); the lists below are kept for their details.
+
 Turn Debug chat on (`/wc debug`) before starting.
 
 ### Any time

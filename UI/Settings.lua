@@ -180,6 +180,7 @@ local function DailyWritControls()
             tooltip  = GetString(WRITCRAFTER_DAILY_TURNIN_TOOLTIP),
             controls = PerCraftControls("dailyTurnIn"),
         },
+        Checkbox("dailySkillNotice", WRITCRAFTER_DAILY_SKILL, WRITCRAFTER_DAILY_SKILL_TOOLTIP),
     }
 end
 
