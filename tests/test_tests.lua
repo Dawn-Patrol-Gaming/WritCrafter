@@ -1,0 +1,429 @@
+-- Offline test of WritCrafter in awkward situations, of WritCrafterTests and of its rules: plays a while in the made-up
+-- game with WritCrafter's real code, and lets the rules judge what was written down.
+--   luajit tests/test_tests.lua        (from the repo root; needs addontestlog beside this project)
+
+package.path = "tests/?.lua;" .. package.path
+local Game = require("fakegame")
+local TOOL = "../addontestlog/"
+
+local failures = 0
+local function Check(what, got, want)
+    if want == nil then want = true end
+    if got ~= want then failures = failures + 1 end
+    print(got == want and "ok    " .. what or string.format("FAIL  %s (got %s, expected %s)", what, tostring(got), tostring(want)))
+end
+
+-- Judging, as report.lua does it ----------------------------------------------------------------------------------
+
+local rules = dofile("tests/rules.lua")
+local byId = {}
+for _, rule in ipairs(rules.tests) do byId[rule.id] = rule end
+
+local Session = {}
+Session.__index = Session
+function Session:All(kind, IsWanted)
+    local found = {}
+    for _, entry in ipairs(self.entries) do
+        if entry.k == kind then
+            local data = entry.d or {}
+            data.times, data.at = entry.n or 1, entry.t
+            if not IsWanted or IsWanted(data) then found[#found + 1] = data end
+        end
+    end
+    return found
+end
+function Session:First(kind, IsWanted) return self:All(kind, IsWanted)[1] end
+local function Judge(id, entries)
+    local verdict, text = byId[id].Check(setmetatable({ entries = entries }, Session))
+    return verdict, text
+end
+
+-- Things ---------------------------------------------------------------------------------------------------------------
+
+local BREAD, MEAD, STEW, FLOUR, HONEY, MEAT = 1, 2, 3, 11, 12, 13
+local BOX, EVENT_BOX, WAX, ODD_SWORD, WRIT, FILLER = 21, 22, 23, 24, 31, 41
+Game.items = {
+    [BREAD] = { name = "Bread", type = ITEMTYPE_FOOD }, [MEAD] = { name = "Mead", type = ITEMTYPE_DRINK },
+    [STEW] = { name = "Stew", type = ITEMTYPE_FOOD, quality = 4 },
+    [FLOUR] = { name = "Flour", type = ITEMTYPE_INGREDIENT }, [HONEY] = { name = "Honey", type = ITEMTYPE_INGREDIENT },
+    [MEAT] = { name = "Meat", type = ITEMTYPE_INGREDIENT },
+    [WAX] = { name = "Survey", type = ITEMTYPE_TROPHY, special = SPECIALIZED_ITEMTYPE_TROPHY_SURVEY_REPORT },
+    [ODD_SWORD] = { name = "Intricate Sword", type = ITEMTYPE_WEAPON, trait = ITEM_TRAIT_TYPE_WEAPON_INTRICATE, craft = CRAFTING_TYPE_PROVISIONING },
+    [BOX] = { name = "Provisioner's Pack", type = ITEMTYPE_CONTAINER, contents = { WAX, ODD_SWORD } },
+    [EVENT_BOX] = { name = "Event Box", type = ITEMTYPE_CONTAINER, contents = { WAX } },
+    [FILLER] = { name = "Junk", type = ITEMTYPE_TRASH },
+}
+Game.items[WRIT] = { name = "Sealed Provisioning Writ", type = ITEMTYPE_MASTER_WRIT, icon = "/esoui/art/icons/master_writ_provisioning.dds",
+    text = "Craft 8 Stew",
+    gives = { name = "A Masterful Feast", type = QUEST_TYPE_CRAFTING, master = STEW, tasks = { { text = "Craft Stew", itemId = STEW, max = 8 } },
+        gold = 362, vouchers = 6 } }
+
+local function DailyWrit(boxes)
+    return { name = "Provisioner Writ", type = QUEST_TYPE_CRAFTING, gold = 100, boxes = boxes or { BOX },
+        tasks = { { text = "Craft Bread", itemId = BREAD, max = 1 }, { text = "Craft Mead", itemId = MEAD, max = 1 } } }
+end
+
+local saved
+local function Login(settings)
+    Game.recipes = {
+        { result = BREAD, count = 4, ingredients = { FLOUR }, isKnown = true }, { result = MEAD, count = 4, ingredients = { HONEY }, isKnown = true },
+        { result = STEW, count = 4, ingredients = { MEAT }, isKnown = true },
+    }
+    for _, bag in pairs(Game.bags) do for index in pairs(bag) do bag[index] = nil end end
+    for index in pairs(Game.quests) do Game.quests[index] = nil end
+    Game.isPlus, Game.rank, Game.isDeconstructStuck, Game.interaction = true, 50, false, INTERACTION_NONE
+    WritCrafterVars, AddonTestLogVars, AddonTestLog = nil, nil, nil
+    Game.currency = { [CURT_MONEY] = 5000, [CURT_WRIT_VOUCHERS] = 40 }
+    Game.Put(BAG_BANK, FILLER, 7)
+    local WC = Game.Login(settings)
+    Game.NewControl("WritCrafterQueueWindow", nil, { 100, 100, 900, 700 }):SetHidden(true)
+    Game.NewControl("WritCrafterExclusionsWindow", nil, { 100, 100, 900, 700 }):SetHidden(true)
+    ZO_PlayerInventoryList = Game.NewControl(nil)
+    ZO_PlayerInventoryList:SetHidden(true)
+    dofile(TOOL .. "AddonTestLog/AddonTestLog.lua")
+    dofile("tests/WritCrafterTests/WritCrafterTests.lua")
+    Game.Fire(EVENT_ADD_ON_LOADED, "AddonTestLog")
+    Game.Fire(EVENT_ADD_ON_LOADED, "WritCrafterTests")
+    Game.Fire(EVENT_PLAYER_ACTIVATED)
+    Game.Wait(8)
+    saved = AddonTestLogVars["NA Megaserver"]["@me"]["$AccountWide"].sessions
+    return WC
+end
+local function Entries() return saved[#saved].entries end
+local function Passes(id, want)
+    local verdict, text = Judge(id, Entries())
+    if want == nil then want = true end
+    if want == "not seen" then want = nil end
+    Check(string.format("%-5s %s%s", id, byId[id].what, want and "" or want == nil and " (not seen)" or " (a mistake is noticed)"),
+        tostring(verdict) .. (verdict ~= want and " " .. tostring(text) or ""), tostring(want))
+end
+local function NoMistakes(what)
+    local mistakes = {}
+    for _, entry in ipairs(Entries()) do
+        if entry.k == "probe error" then mistakes[#mistakes + 1] = entry.d.what .. ": " .. entry.d.text end
+    end
+    Check(what .. ": the recorder makes no mistakes", table.concat(mistakes, " | "), "")
+end
+local function Said(text)
+    for _, line in ipairs(Game.chat) do if line:find(text, 1, true) then return true end end
+    return false
+end
+
+local BOARD = { name = "Provisioning Writs", isObject = true }
+local CRATE = { name = "Provisioner Delivery Crate", isObject = true }
+local ROLIS = { name = "Rolis Hlaalu" }
+
+-- A day of daily writs, with everything that can go a little wrong ------------------------------------------------------
+
+print("A daily run")
+local WC = Login()
+Passes("ST0")
+Game.Put(BAG_VIRTUAL, FLOUR, 50)
+BOARD.offers = { DailyWrit({ BOX, EVENT_BOX }) }
+Game.Talk(BOARD)
+Game.Wait(4)
+Game.Leave()
+Check("the board's writ is in the journal", GetJournalQuestName(1), "Provisioner Writ")
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(8)
+Check("honey is missing: says so and stays at the station", Said("Can't craft for a writ") and GetCraftingInteractionType(), CRAFTING_TYPE_PROVISIONING)
+Game.CloseStation()
+Game.Wait(2)
+Passes("OC4", "not seen")
+Game.Put(BAG_VIRTUAL, HONEY, 50)
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(8)
+Check("with honey: done, and it left the station", GetCraftingInteractionType(), 0)
+Check("  nothing made twice: 4 of each", GetItemLinkStacks(Game.Link(BREAD)) + GetItemLinkStacks(Game.Link(MEAD)), 8)
+Passes("OC4") Passes("DR8") Passes("DR9") Passes("DR1")
+
+-- The backpack is full at the crate.
+for i = 1, GetNumBagFreeSlots(BAG_BACKPACK) do Game.Put(BAG_BACKPACK, FILLER, 200) end
+Game.Talk(CRATE)
+Game.Wait(4)
+Check("full backpack: not handed in", GetJournalQuestName(1), "Provisioner Writ")
+Check("  and it says why", Said("your backpack is full"))
+Game.Leave()
+Game.Wait(4)
+for index = 10, 30 do Game.Take(BAG_BACKPACK, index, 200) end
+Game.Talk(CRATE)
+Game.Wait(4)
+Check("with room: handed in", GetJournalQuestName(1), "")
+Game.Leave()
+Game.Wait(20)
+Passes("RW20") Passes("DR10") Passes("DR11") Passes("EV1") Passes("WG1")
+
+-- What the box gave: a survey for the bank, a sword to take apart; and the game doesn't answer.
+Check("the box's things are remembered", next(WC.character.rewardTodo) ~= nil)
+Game.isDeconstructStuck = true
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(14)
+Check("deconstruction gets no answer: says so, with the banner, and stops (DC7)",
+    Said("made no progress") and not WritCrafterBanner:IsHidden() and not WC.Engine.IsRunning())
+Game.CloseStation()
+Game.Wait(2)
+Passes("DC1")
+Game.OpenBank()
+Game.Wait(8)
+Game.CloseBank()
+Game.Wait(2)
+Check("the gold is in the bank", GetCurrentMoney(), 5000)
+Passes("WG8") Passes("BK1")
+Game.isDeconstructStuck = false
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(14)
+Game.CloseStation()
+Game.Wait(2)
+Check("next time the sword is taken apart", (GetItemLinkStacks(Game.Link(ODD_SWORD))), 0)
+Game.OpenStore()
+Game.Wait(6)
+Game.CloseStore()
+Game.Wait(2)
+Passes("BK3")
+NoMistakes("a daily run")
+
+-- Pay ------------------------------------------------------------------------------------------------------------------
+
+print("\nGold and vouchers")
+WC = Login()
+local ordinary = Game.AddQuest({ name = "The Lost Sheep", type = 1, tasks = {}, gold = 500 })
+Game.FinishQuest(ordinary)
+Game.Wait(6)
+Check("an ordinary quest's gold isn't counted (WG6)", WC.character.rewardGold or 0, 0)
+Passes("WG6")
+Game.Put(BAG_VIRTUAL, MEAT, 50)
+WC.settings.rewardActions.vouchers = "leave"
+local function HandInMaster()
+    Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+    WC.Queue.Add(WC.Util.UniqueId(BAG_BACKPACK, ZO_GetNextBagSlotIndex(BAG_BACKPACK)), Game.Link(WRIT, STEW))
+    Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+    Game.Wait(8)
+    Game.CloseStation()
+    WC.Rolis.AcceptCrafted(true)
+    Game.Wait(4)
+    Game.Talk(ROLIS)
+    Game.Wait(4)
+    Game.Leave()
+    Game.Wait(8)
+end
+HandInMaster()
+Check("master writ handed in at Rolis", GetCurrencyAmount(CURT_WRIT_VOUCHERS), 46)
+Check("Keep on Character: its vouchers aren't counted (WV2)", WC.character.rewardVouchers or 0, 0)
+Passes("WV2") Passes("WG1") Passes("MW1")
+Game.Wait(20)
+Passes("MW2")
+WC.settings.rewardActions.vouchers = nil
+HandInMaster()
+Check("Deposit: they are", WC.character.rewardVouchers, 6)
+Game.OpenBank(BAG_HOUSE_BANK_ONE)
+Game.Wait(4)
+Game.CloseBank()
+Game.Wait(2)
+Check("a house chest takes nothing (WV3)", WC.character.rewardVouchers, 6)
+Passes("WV3")
+Game.OpenBank()
+Game.Wait(4)
+Game.CloseBank()
+Game.Wait(2)
+Check("the bank takes just those", GetCurrencyAmount(CURT_WRIT_VOUCHERS), 46)
+Passes("WG8")
+NoMistakes("gold and vouchers")
+
+-- Rolis, more than one batch, and a stack of the same writ -----------------------------------------------------------------
+
+print("\nRolis")
+WC = Login()
+Game.Put(BAG_BACKPACK, STEW, 40)
+local stack = Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+Game.bags[BAG_BACKPACK][stack].count = 3
+Game.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, stack, false, 0, 0, 2)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(4)
+Check("one of three writs accepted", GetSlotStackSize(BAG_BACKPACK, stack), 2)
+Game.Talk(ROLIS)
+Game.Wait(6)
+Check("handed in, conversation over, next one accepted", GetSlotStackSize(BAG_BACKPACK, stack) .. " " .. GetJournalQuestName(1), "1 A Masterful Feast")
+Game.Wait(28)
+Passes("MW2") Passes("MW3") Passes("AX5")
+
+-- With On-Screen Notices off there's no banner at all, only chat (part of SK7).
+WC.settings.craftNotice = false
+WC.Notices.Banner("Something", "")
+Check("On-Screen Notices off: no banner", rawget(_G, "WritCrafterBanner") == nil or WritCrafterBanner:IsHidden() or WritCrafterBanner.title:GetText() ~= "Something")
+
+-- Skill ranks: written down with what was on screen.
+WC.settings.craftNotice = true
+Game.FinishQuest(Game.AddQuest(DailyWrit({})))
+Game.Fire(EVENT_ABILITY_PROGRESSION_RANK_UPDATE, 5, 4, 4, 0)
+WC.Notices.Banner("Skill Ready to Morph", "")
+Game.Wait(8)
+local rankUp = setmetatable({ entries = Entries() }, Session):First("rank up")
+Check("rank 4 after a daily writ, with its banner", rankUp and rankUp.during .. " " .. rankUp.banner, "daily Skill Ready to Morph")
+Passes("SK8", "not seen")
+NoMistakes("Rolis")
+
+-- Without ESO Plus, low skill, unknown recipe --------------------------------------------------------------------------------
+
+print("\nAnother account")
+WC = Login()
+Game.isPlus, Game.rank = false, 12
+
+Game.recipes[2].isKnown = false
+Game.Put(BAG_BANK, FLOUR, 20)
+Game.Put(BAG_BANK, HONEY, 20)
+Game.AddQuest(DailyWrit())
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(8)
+Game.CloseStation()
+Game.Wait(2)
+Passes("N2")
+Passes("LR1", "not seen")
+Game.recipes[2].isKnown = true
+Game.Fire(EVENT_RECIPE_LEARNED, 1, 2)
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(8)
+Game.CloseStation()
+Game.Wait(2)
+Passes("LR1") Passes("N2")
+NoMistakes("another account")
+
+-- Windows and badges -----------------------------------------------------------------------------------------------------------
+
+print("\nWindows and badges")
+WC = Login()
+WritCrafterQueueWindow:SetHidden(false)
+local label = Game.NewControl("WritCrafterQueueWindowTitle", CT_LABEL, { 120, 110, 300, 140 })
+WritCrafterQueueWindow.children = { label }
+WC.QueueWindow.Open()
+Game.Wait(2)
+Passes("LY1")
+label.rect = { 850, 110, 950, 140 }
+WC.QueueWindow.Open()
+Game.Wait(2)
+Passes("LY1", false)
+local function Row(slotIndex, isShown)
+    local row = Game.NewControl(nil)
+    row.dataEntry = { data = { bagId = BAG_BACKPACK, slotIndex = slotIndex } }
+    row.wcBadge = Game.NewControl(nil)
+    row.wcBadge:SetHidden(not isShown)
+    return row
+end
+Game.badge[WRIT] = "badge"
+ZO_PlayerInventoryList:SetHidden(false)
+ZO_PlayerInventoryList.activeControls = { Row(0, true) }
+Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+Game.Wait(3)
+Passes("B3") Passes("BD1")
+ZO_PlayerInventoryList.activeControls = { Row(0, false) }
+Game.ShowMenu("inventory")
+Game.Wait(3)
+Passes("BD1", false)
+NoMistakes("windows")
+
+-- Every rule has to be able to say yes and no ------------------------------------------------------------------------------------
+
+print("\nThe rules on made-up notes")
+local function E(kind, data, t) return { k = kind, d = data, t = t or 1 } end
+local function Station(craft, changes)
+    local d = { craft = craft, tasks = { "Craft it" }, dailyLeft = {}, master = 0, masterLeft = 0, rewards = 0, rewardsLeft = 0, crafts = {},
+        said = { "Done: 1 writ item(s) crafted." }, ms = 9000, msAfterLast = 3000, completed = 1, leaves = true, isPlus = true, rank = 50 }
+    for name, value in pairs(changes or {}) do d[name] = value end
+    return E("station", d)
+end
+local function Rules(id, good, bad)
+    Check(id .. " says yes", (Judge(id, good)))
+    if bad then Check(id .. " says no", (Judge(id, bad)), false) end
+end
+local LEFT = { dailyLeft = { "Craft it" }, msAfterLast = 9000 }
+for i, craft in ipairs({ 1, 2, 6, 7, 4, 3, 5 }) do Rules("DR" .. i + 1, { Station(craft) }, { Station(craft, LEFT) }) end
+Check("DR2: with a reason it isn't judged", tostring((Judge("DR2", { Station(1, { dailyLeft = { "x" }, said = { "Can't craft for a writ: no style" } }) }))), "nil")
+Rules("DR2", { Station(1), Station(3, LEFT) }, { Station(1, { said = { "it made no progress on the writ" } }) })
+Rules("ST0", { E("started", { stockWrong = 0, stockChecked = 9 }) }, { E("started", { stockWrong = 1, stockChecked = 9 }) })
+Rules("DR1", { E("board", { with = "x", offered = 3, accepted = 3 }) }, { E("board", { with = "x", offered = 3, accepted = 2 }) })
+Rules("DR9", { Station(1) }, { Station(1, { msAfterLast = 20000 }) })
+Rules("DR10", { E("turn-in", { isOn = true, freeSlots = 5, said = {}, isDone = true, quest = "q" }) },
+    { E("turn-in", { isOn = true, freeSlots = 5, said = {}, isDone = false, quest = "q" }) })
+Rules("DR11", { E("reward box", { opens = true, isOpened = true }) }, { E("reward box", { opens = true, isOpened = false, freeSlots = 9, name = "b" }) })
+Rules("RW20", { E("turn-in", { isOn = true, freeSlots = 0, said = { "your backpack is full" }, quest = "q" }, 1),
+    E("turn-in", { isOn = true, freeSlots = 3, said = {}, isDone = true, quest = "q" }, 5) },
+    { E("turn-in", { isOn = true, freeSlots = 0, said = {}, quest = "q" }) })
+Rules("MW1", { Station(4, { tasks = {}, master = 1 }) }, { Station(4, { tasks = {}, master = 1, masterLeft = 1, msAfterLast = 9000 }) })
+local function Round(changes)
+    local d = { ready = 2, done = 2, turnsIn = true, acceptsNext = true, acceptable = 1, accepted = 1, said = {}, stops = true, fullSkills = 1, rank4 = 0 }
+    for name, value in pairs(changes or {}) do d[name] = value end
+    return E("rolis", d)
+end
+Rules("MW2", { Round() }, { Round({ done = 1 }) })
+Rules("MW3", { Round() }, { Round({ accepted = 0 }) })
+Rules("SK4", { Round() }, { Round({ said = { "Turn-ins stopped: x" } }) })
+Rules("AX5", { E("writ from a stack", { left = 1 }, 3), E("master writ accepted", {}, 4) })
+Check("AX5: moved, not used", tostring((Judge("AX5", { E("writ from a stack", { left = 1 }, 3) }))), "nil")
+Rules("AX6", { Station(4, { master = 1, crafts = { { unknownReagents = 3 } } }) }, { Station(4, { master = 1, said = { "it doesn't match the writ" } }) })
+Rules("AX2", { Station(4, { unknownBefore = 3, unknownAfter = 0 }) }, { Station(4, { unknownBefore = 3, unknownAfter = 3 }) })
+Check("AX2: nothing was unknown", tostring((Judge("AX2", { Station(4) }))), "nil")
+local function Rank(changes)
+    local d = { rank = 4, during = "rolis", stops = true, notices = true, said = { "Turn-ins stopped: x" }, banner = "Skill Ready to Morph" }
+    for name, value in pairs(changes) do d[name] = value end
+    if changes.noBanner then d.banner = nil end
+    return E("rank up", d)
+end
+Rules("SK1", { Rank({}) }, { Rank({ noBanner = true }) })
+Rules("SK7", { Rank({ notices = false, noBanner = true }) }, { Rank({ notices = false }) })
+Rules("SK8", { Rank({ during = "daily", tells = true }) }, { Rank({ during = "daily", tells = true, noBanner = true }) })
+Rules("SK9", { Rank({ rank = 3, noBanner = true }) }, { Rank({ rank = 3 }) })
+local function Paid(changes)
+    local d = { crafting = 1, other = 0, gold = 362, vouchers = 6, countedGold = 362, countedVouchers = 6, goldAction = "deposit", voucherAction = "deposit" }
+    for name, value in pairs(changes or {}) do d[name] = value end
+    return E("paid", d)
+end
+Rules("WG1", { Paid() }, { Paid({ countedGold = 0 }) })
+Rules("WG6", { Paid({ crafting = 0, other = 1, countedGold = 0 }) }, { Paid({ crafting = 0, other = 1 }) })
+Rules("WV2", { Paid({ voucherAction = "leave", countedVouchers = 0 }) }, { Paid({ voucherAction = "leave" }) })
+local function Bank(kind, changes)
+    local d = { isSure = true, ms = 9000, goldWanted = 5, gold = 5, vouchersWanted = 1, vouchers = 1, deposits = 2, depositsLeft = 0, writItems = 1,
+        writItemsLeft = 0, takes = true, freeSlots = 5, freeBankSlots = 5, isPlus = false, fetch = 1, fetchLeft = 0, goldCounted = 5, vouchersCounted = 1,
+        goldLeft = 0, vouchersLeft = 0 }
+    for name, value in pairs(changes or {}) do d[name] = value end
+    return E(kind, d)
+end
+Rules("WG8", { Bank("bank") }, { Bank("bank", { gold = 9 }) })
+Rules("BK1", { Bank("bank") }, { Bank("bank", { depositsLeft = 1 }) })
+Rules("BK2", { Bank("bank") }, { Bank("bank", { writItemsLeft = 1 }) })
+Rules("N1", { Bank("bank") }, { Bank("bank", { fetchLeft = 1 }) })
+Rules("WV3", { Bank("storage chest", { gold = 0, vouchers = 0, goldLeft = 5, vouchersLeft = 1 }) }, { Bank("storage chest") })
+Rules("BK3", { E("merchant", { sales = 1, salesLeft = 0, ms = 9000 }) }, { E("merchant", { sales = 1, salesLeft = 1, ms = 9000 }) })
+Rules("DC1", { Station(1, { rewards = 2 }) }, { Station(1, { rewards = 2, rewardsLeft = 2 }) })
+Rules("B3", { E("first writ", { isOnScreen = true, wanted = true, shown = true }) }, { E("first writ", { isOnScreen = true, wanted = true, shown = false }) })
+Rules("EV1", { E("reward box", { opens = true, number = 1, itemId = 1, quest = "q", isOpened = true }), E("reward box", { opens = true, number = 2,
+    itemId = 2, quest = "q", isOpened = true, name = "b" }) }, { E("reward box", { opens = true, number = 1, itemId = 1, quest = "q", isOpened = true }),
+    E("reward box", { opens = true, number = 2, itemId = 2, quest = "q", isOpened = false, freeSlots = 9, name = "b" }) })
+Rules("EV2", { E("other crafting quest done", { quest = "q" }) })
+Rules("N2", { Station(1, { isPlus = false, crafts = { { onlyInBank = 1 } } }) }, { Station(1, { isPlus = false, crafts = { { onlyInBank = 1 } },
+    dailyLeft = { "x" }, msAfterLast = 9000 }) })
+Rules("N3", { E("started", { isPlus = false, stockWrong = 0, craftBag = 0 }) }, { E("started", { isPlus = false, stockWrong = 0, craftBag = 3 }) })
+Rules("L1", { Station(3, { rank = 9 }) }, { Station(3, { rank = 9, dailyLeft = { "x" }, said = { "please report this" } }) })
+Rules("L2", { Station(4, { rank = 9 }), Station(5, { rank = 9 }) }, { Station(4, { rank = 9, dailyLeft = { "x" }, said = { "please report this" } }) })
+Rules("L3", { Station(1, { rank = 9 }) }, { Station(1, { rank = 9, dailyLeft = { "x" }, said = { "please report this" } }) })
+Check("L3: a character at the highest rank doesn't count", tostring((Judge("L3", { Station(1) }))), "nil")
+
+-- The real report reads it.
+print("\nThe report")
+WC = Login()
+local file = assert(io.open("tests/saved.tmp", "wb"))
+local function Write(value, indent)
+    if type(value) ~= "table" then return type(value) == "string" and string.format("%q", value) or tostring(value) end
+    local parts = {}
+    for key, inner in pairs(value) do parts[#parts + 1] = "[" .. (type(key) == "string" and string.format("%q", key) or key) .. "]=" .. Write(inner) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+file:write("AddonTestLogVars=" .. Write(AddonTestLogVars))
+file:close()
+local pipe = io.popen("luajit ../addontestlog/report.lua tests/rules.lua tests/saved.tmp")
+local report = pipe:read("*a")
+pipe:close()
+os.remove("tests/saved.tmp")
+Check("it judges this addon", report:find("WritCrafter: 1 sessions", 1, true) ~= nil and report:find("PASSED (1)", 1, true) ~= nil)
+
+
+print(failures == 0 and "\nAll passed" or "\n" .. failures .. " FAILED")
+os.exit(failures == 0 and 0 or 1)
