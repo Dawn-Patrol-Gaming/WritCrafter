@@ -193,6 +193,9 @@ local function MasterWritControls()
         Checkbox("rolisTurnIn", WRITCRAFTER_ROLIS_TURN_IN, WRITCRAFTER_ROLIS_TURN_IN_TOOLTIP),
         Checkbox("rolisClose", WRITCRAFTER_ROLIS_CLOSE, WRITCRAFTER_ROLIS_CLOSE_TOOLTIP),
         Checkbox("rolisAcceptNext", WRITCRAFTER_ROLIS_ACCEPT_NEXT, WRITCRAFTER_ROLIS_ACCEPT_NEXT_TOOLTIP),
+        Checkbox("rolisStopOnSkill", WRITCRAFTER_ROLIS_STOP_SKILL, WRITCRAFTER_ROLIS_STOP_SKILL_TOOLTIP),
+        Checkbox("charityTurnIn", WRITCRAFTER_CHARITY_TURN_IN, WRITCRAFTER_CHARITY_TURN_IN_TOOLTIP),
+        Checkbox("charityAcceptNext", WRITCRAFTER_CHARITY_ACCEPT_NEXT, WRITCRAFTER_CHARITY_ACCEPT_NEXT_TOOLTIP),
         Checkbox("acceptGuard", WRITCRAFTER_ACCEPT_GUARD, WRITCRAFTER_ACCEPT_GUARD_TOOLTIP),
         {
             -- Greyed out (and treated as Off) while Essential Housing Tools marks the stations.

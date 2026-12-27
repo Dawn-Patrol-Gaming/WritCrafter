@@ -211,6 +211,81 @@ local function DeliverAtCrate(optionCount)
     return false
 end
 
+-- Charity writs (New Life Festival, 2026-12-20) ------------------------------------------------
+
+-- A Deep Winter writ is handed in at a delivery crate, an Imperial one to Selvari Abello. Their
+-- quests read as master writs (WC.Master.Accepted), but are never handed in to Rolis, who is left
+-- to Writs/Rolis.lua. The game ties no quest to the turn-in option, so the quest is the ready one
+-- whose current task names who or what you're talking to; at an object (a crate), any ready one,
+-- since master writs only ever go to a person.
+
+-- Whether one of the quest's texts (current step, tasks) names what you're talking to.
+local function QuestNames(questIndex, here)
+    local _, _, stepText = GetJournalQuestInfo(questIndex)
+    local texts = { stepText }
+    for stepIndex = 1, GetJournalQuestNumSteps(questIndex) do
+        for conditionIndex = 1, GetJournalQuestNumConditions(questIndex, stepIndex) do
+            texts[#texts + 1] = (GetJournalQuestConditionInfo(questIndex, stepIndex, conditionIndex))
+        end
+    end
+    for _, text in ipairs(texts) do
+        if zo_strformat("<<1>>", text or ""):lower():find(here, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local charityAcceptAfter = false   -- one was just handed in: accept the next when the talk ends
+
+-- Crafted charity writs that can be handed in here: { [journal index] = true }, or nil. More than
+-- one can qualify at a crate (2026-12-20: an Imperial step names Selvari, a Deep Winter one "any writ
+-- turn-in site"), and the crate itself offers only the one it takes, so all of them count.
+local function CharityQuestsHere()
+    if not WC.settings.charityTurnIn then
+        return nil
+    end
+    local here = zo_strformat("<<1>>", GetUnitName("interact")):lower()
+    if here == "" or here == GetString(WRITCRAFTER_ROLIS_NAME):lower() then
+        return nil
+    end
+    local ready = {}
+    for _, entry in ipairs(WC.Master.Accepted()) do
+        local condition = entry.condition
+        if not condition or condition.current >= condition.max then
+            ready[entry.quest] = true
+        end
+    end
+    local object = TalkingToObject()
+    local rolis = GetString(WRITCRAFTER_ROLIS_NAME):lower()
+    local found
+    for _, entry in ipairs(WC.Daily.Quests()) do
+        -- Named here, or at a crate any ready writ that isn't Rolis's (a master writ for him).
+        if ready[entry.quest] and (QuestNames(entry.questIndex, here)
+            or (object and not QuestNames(entry.questIndex, rolis))) then
+            found = found or {}
+            found[entry.questIndex] = true
+        end
+    end
+    return found
+end
+
+-- Picks the turn-in option for a crafted charity writ.
+local function DeliverCharity(optionCount)
+    if not CharityQuestsHere() then
+        return false
+    end
+    for optionIndex = 1, optionCount do
+        local _, optionType = GetChatterOption(optionIndex)
+        if DELIVER_OPTIONS[optionType] then
+            WC.Log.Debug("Charity: handing in (option %d)", optionIndex)
+            SelectChatterOption(optionIndex)
+            return true
+        end
+    end
+    return false
+end
+
 -- Debug chat: every quest-related option a dialog offers, with the extra number the game passes.
 local DEBUG_OPTION_TYPES = {
     [CHATTER_START_NEW_QUEST_BESTOWAL] = "new quest",
@@ -239,6 +314,16 @@ end
 local function OnQuestCompleteDialog(_, journalIndex)
     local quest = GetJournalQuestName(journalIndex)
     if GetJournalQuestType(journalIndex) ~= QUEST_TYPE_CRAFTING then
+        return
+    end
+    local charity = CharityQuestsHere()
+    if charity and charity[journalIndex] then
+        if GetNumBagFreeSlots(BAG_BACKPACK) == 0 then
+            Say(WRITCRAFTER_DELIVER_FULL, quest)   -- the reward box needs a slot
+            return
+        end
+        charityAcceptAfter = WC.settings.charityAcceptNext
+        CompleteQuest()
         return
     end
     local craft = Dialogs.WritCraft(quest)
@@ -301,7 +386,9 @@ local function HandlePage(source)
         return
     end
     accepting.accepted = 0
-    DeliverAtCrate(optionCount)
+    if not DeliverAtCrate(optionCount) then
+        DeliverCharity(optionCount)
+    end
 end
 
 -- A dialog page with options. The first page comes with EVENT_CHATTER_BEGIN; later pages of the
@@ -319,6 +406,16 @@ local function OnChatterBegin()
     Page.Schedule("begin")
 end
 
+-- A charity writ was handed in: once the conversation ends, accept the next crafted one (one of
+-- each kind; Writs/Rolis.lua does the accepting, as it does after a round at Rolis).
+local function OnChatterEnd()
+    if charityAcceptAfter then
+        charityAcceptAfter = false
+        WC.Log.Debug("Charity: conversation ended, accepting the next one")
+        zo_callLater(function() WC.Rolis.AcceptCrafted(false, true) end, 500)
+    end
+end
+
 local function OnConversationUpdated()
     Page.Schedule("page")
 end
@@ -326,6 +423,7 @@ end
 function Dialogs.Init()
     local namespace = WC.name .. "Dialogs"
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_BEGIN, OnChatterBegin)
+    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_END, OnChatterEnd)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CONVERSATION_UPDATED, OnConversationUpdated)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_OFFERED, OnQuestOffered)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_COMPLETE_DIALOG, OnQuestCompleteDialog)

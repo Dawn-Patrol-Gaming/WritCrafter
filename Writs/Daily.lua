@@ -43,14 +43,47 @@ local snapshot
 local generation = 0
 local journalListeners = {}
 
+-- Quests are known by name everywhere (saved details, badges, writ boards). Two can share one
+-- (2026-12-20: a Deep Winter and an Imperial Charity Writ are both "A Charitable Contribution"),
+-- so a shared name gets a short tag from the quest's own description, which stays the same while
+-- it's in the journal (its index as a last resort, if even that's the same).
+local function QuestNames()
+    local names, count = {}, {}
+    for questIndex = 1, MAX_JOURNAL_QUESTS do
+        if IsValidQuestIndex(questIndex) and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then
+            local name = GetJournalQuestName(questIndex)
+            names[questIndex] = name
+            count[name] = (count[name] or 0) + 1
+        end
+    end
+    local used = {}
+    for questIndex, name in pairs(names) do
+        if count[name] > 1 then
+            local _, description = GetJournalQuestInfo(questIndex)
+            local hash = 0
+            for i = 1, #(description or "") do
+                hash = (hash * 31 + description:byte(i)) % 65536
+            end
+            local tagged = string.format("%s #%04x", name, hash)
+            if used[tagged] then
+                tagged = string.format("%s #%d", name, questIndex)
+            end
+            used[tagged] = true
+            names[questIndex] = tagged
+        end
+    end
+    return names
+end
+
 local function Snapshot()
     if snapshot then
         return snapshot
     end
     local quests, conditions = {}, {}
+    local names = QuestNames()
     for questIndex = 1, MAX_JOURNAL_QUESTS do
-        if IsValidQuestIndex(questIndex) and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then
-            local quest = GetJournalQuestName(questIndex)
+        if names[questIndex] then
+            local quest = names[questIndex]
             quests[#quests + 1] = { questIndex = questIndex, quest = quest }
             for stepIndex = 1, GetJournalQuestNumSteps(questIndex) do
                 for conditionIndex = 1, GetJournalQuestNumConditions(questIndex, stepIndex) do

@@ -14,6 +14,25 @@ Turn Debug chat on (`/wc debug`) before starting.
 
 ### Any time
 
+Master alchemy writs (fix of 2026-12-19): potions with exactly the writ's effects, and one batch
+on the reagent table when undiscovered traits leave the game's prediction incomplete. `/reloadui`
+first, Debug on.
+
+| # | Do | Expect |
+|---|---|---|
+| AX2 | Afterwards, hover those reagents (e.g. Dragonthorn, Wormwood) | Fewer or no undiscovered traits: crafting discovered them |
+| AX6 | `/reloadui`, then open an alchemy station on Does-Many-Thingz with the Cowardice Poison IX writ queued | Debug `Alchemy: undiscovered traits, the game's prediction is empty; one batch on the reagent table`, `Crafting 4 x the writ's potion (traits not yet discovered) with...`, then the rest under the potion's real name; the writ gets its green check |
+| AX5 | Then accept at Rolis with that stack crafted | One writ from the stack is accepted per round (one alchemy quest at a time); each turns in, and the next round accepts the other |
+
+Skill levelling at Rolis (2026-12-19): when a skill on your bar reaches rank 4 during master writ
+turn-ins, the turn-ins stop. Setting: Master Writs → **Stop Turning In When a Skill Reaches Rank
+4**, on by default. `/reloadui` first.
+
+| # | Do | Expect |
+|---|---|---|
+| SK7 | Settings → Crafting → On-Screen Notices off, the SK1 setup | Turn-ins still stop, with the chat lines only: no banner and no sound |
+| SK4 | Talk to Rolis with a skill already at rank 4 (or able to morph) before you start | No stop: only rank-ups during the round count |
+
 Writ gold (2026-11-23): the gold from turning in writs and from WritCrafter's reward sales is
 counted and banked at the next bank visit. Settings → Writ Rewards → **Gold from Turning In
 Writs** and **Gold from Selling Writ Rewards**, both Deposit by default. Debug chat on.
@@ -23,11 +42,7 @@ only the vouchers master writs pay (counted like turn-in gold), not every vouche
 | # | Do | Expect |
 |---|---|---|
 | WG6 | Turn in an ordinary (non-crafting) quest that pays gold | Not counted: no Debug gold line |
-| WV4 | Carrying some vouchers already, turn in master writs at Rolis | A `Writ vouchers: N, M to deposit at the next bank visit` Debug line per writ, N being the vouchers it paid |
-| WV5 | Then open the bank itself | `Deposited M writ vouchers.`: only the counted vouchers go in; the ones you had before stay on the character |
-| WV6 | Withdraw vouchers from the bank, then open it again | No voucher Debug line on the withdrawal, nothing deposited back |
 | WV2 | Writ Vouchers set to Keep on Character, turn in a master writ, open the bank | No voucher Debug line, nothing deposited |
-| WV3 | Open a house storage chest with vouchers counted | Nothing deposited (only the bank itself takes currency); they go in at the next real bank visit |
 
 ### On the next daily run
 
@@ -63,6 +78,240 @@ Deferred until the free Epic accounts have characters that can craft. Every craf
 
 Passed tests and what was learned, newest first.
 
+### New Life charity writs (2026-12-20)
+
+CH2 passed. Both accepted writs (one Deep Winter, one Imperial) went to the blacksmithing station.
+The cups for one were crafted by hand before the `/reloadui`; after it, WritCrafter made
+12 x Rough Hatchet, Practical for the other, and both got a green check.
+Turn-ins worked: the Imperial one to Selvari Abello ("I completed the blacksmithing request"),
+the Deep Winter one at the Blacksmith Delivery Crate ("I've finished the job"). Each paid 181 gold
+and 1 voucher, counted for the next bank deposit; the reward boxes held style pages.
+
+CH3 passed (sealed writs read): all ten kinds in the bags were understood, each with its item and
+station: Deep Winter Rough Stretcher (clothing), Knife and Hatchet (blacksmithing), Container,
+Crate Reinforced, Box and Crate Bolted (woodworking); Imperial Common Table (woodworking), Rough
+Bowl (blacksmithing), Rough Bedroll (clothing). The writ text has no number ("Craft a Rough
+Bowl, Common"), so the count is the usual 12, which matches the accepted quests seen so far
+(UESP lists some Imperial items as 3 or 1; once accepted, the quest's own count is used).
+
+CH5 passed: one Deep Winter (Rough Container, Cargo) and one Imperial (Rough Bowl, Common) accepted
+together were told apart ("A Charitable Contribution #0000" and "#b3e4"), each crafted at its own
+station. The Imperial bowl quest asked for **3**, not 12, so sealed writs no longer assume 12: known
+counts per item (bowl and bedroll 3, table 1), and each accepted quest's count is remembered
+account-wide (`charityCounts`). CH7 tests it. (The 10:58 run's two "(0/12)" quests were this same
+name clash: both read as the hatchet writ.)
+
+CH7 (shipped counts) passed: after the fix the `Holiday writ` lines said Common Table 1, Rough Bedroll
+3, the rest 12. Learning a count from an accepted quest is still to test. QW1 passed: the queue
+window's Look in menu filters by backpack or bank.
+
+The 11:14 turn-ins (bowl to Selvari, Cargo Container at the Woodworker Delivery Crate) had to be
+clicked through by hand: only daily writs were handed in automatically. Fixed 2026-12-20 (Turn In
+Charity Writs, on by default): the quest is the ready one whose current task names who or what
+you're talking to (at a crate, any ready one that isn't Rolis's). CH8 tests it.
+
+CH4 and CH8 passed (11:21 to 11:24): queued charity writs were crafted at the Grand Master
+stations (Cargo Container and Common Table, Butcher Knife, Military Stretcher), and four turn-ins
+went through on their own: Selvari by name, the crates by the fallback (a Deep Winter step only says
+"deliver them to any writ turn-in site"). Accepting was still by hand, so Accept Crafted Writs now
+takes charity writs too (one of each kind), and a charity turn-in accepts the next (CH9 to CH11).
+
+QW2 passed (11:31): with Look in set to Backpack, Enqueue all queued the 37 backpack writs; the 13
+master writs left in the bank show no queued badge. At 11:30 the bank took the charity turn-ins'
+pay: 1,448 gold and 8 vouchers, the totals counted at each turn-in.
+
+CH9 and CH10 passed (11:41 to 11:43): Accept crafted writs at Rolis took 5 master writs and 1 charity
+writ, each counted on its own line; after each crate turn-in the next charity writ was accepted
+(no Imperial writ had been queued, so only Deep Winter ones were in play). Two snags, fixed
+2026-12-20: (1) after a turn-in, the reward box was being opened at the same moment the next writ
+was used; the game takes one item use at a time, so the writ offered no quest and was skipped (after
+the first two crate turn-ins, and at Rolis). Accepting now waits while boxes open, and a writ whose
+use a box took is retried (AT2). (2) The Skaal Explorer style pages still showed `kind nil`: they
+are collectible items, not containers, so both kinds of style page now count (RW21).
+
+CH11 passed (11:53, still on the code before the box fix): with charity quests held, Rolis accepted
+Clothing, Blacksmithing and Woodworking master writs. The Imperial step names Selvari ("deliver them
+to Selvari Abello at the New Life Festival camp"), the Deep Winter one "any writ turn-in site". With
+both ready at a crate, the crate's pick could have been the Imperial one, so the Deep Winter quest
+would not have been completed; now every qualifying quest counts there (CH12).
+
+RW21 and AT2 passed (12:09 to 12:11): style pages were sorted as `stylePages (type 34/82)` and the
+three from this run were deposited at the bank; accepting waited for reward boxes and retried a writ
+whose use a box took. Two regressions found, fixed 2026-12-20 (AT3): (1) Rolis didn't complete his
+turn-ins when both "A Masterful Weapon" quests (blacksmithing, woodworking) were held: the
+shared-name tags made for charity quests also tagged those two, and his check looked quests up by
+the plain name; it now goes by journal index. (2) Accepting stalled for seconds: each Deep Winter
+request has its own item ID, so every one was tried (and refused, one quest of a kind at a time)
+before the master writs. Charity kinds now go by the writ's name, master writs are tried first, and
+with two charity quests held none is tried.
+
+Imperial run (12:15 to 12:16): two Imperial writs handed in to Selvari Abello on their own (matched
+by name), the next accepted after the first once its reward box had opened, and both style pages
+plus the pay deposited at the bank. The one refused offer at 12:15 was an Imperial writ while an
+Imperial quest was still held: one try per kind, as intended.
+
+CH1 passed (12:20, `/wc quests`): each charity quest's first task is "Craft a <item>" with its count
+("Progress: 0 / 12" for the Rough Stretcher, "0 / 1" for the Common Table, confirming the shipped
+count), and its master writ details are the item ID with craft 5 (provisioning), as WritCrafter reads
+them. A second-step task names where the plan is sold ("Clothier Merchants Sell This Pattern",
+"Carpenters Sell This Diagram").
+
+12:22: with an accepted Deep Winter Rough Stretcher quest and a queued sealed Stretcher writ, the
+clothing station made 12 for the queued one, the accepted quest took them (accepted writs claim
+first), and WritCrafter stopped with "made no progress". The twin check of 2026-12-19 only added up
+the jobs still listed, and an accepted writ's job leaves the list once its task is done. Fixed
+2026-12-20: a job that moved on or finished and left the list counts as another writ's progress
+(CH13).
+
+Run of 12:22 to 12:26 (the code before the CH13 fix; the "made no progress" stop at 12:22 is that
+bug, and reopening the station at 12:23 made the queued writ's 12):
+- CH12 passed: with the Imperial table writ crafted and Deep Winter writs ready, the Clothier,
+  Woodworker and Blacksmith crates took only Deep Winter writs, each completing on its own; the
+  Imperial one waited and went to Selvari Abello at 12:26.
+- After each crate turn-in the next charity writ was accepted once its box had opened, with no
+  refused offers (CH10, AT2 again).
+- AT3, in part: Accept took 5 master writs straight away, and Rolis handed in all 5, then the
+  next one, without clicking. Only one "A Masterful Weapon" was in play, so that part stays open.
+- The bank took 3,077 gold, 54 vouchers and 5 style pages.
+
+QW3 passed: unticking Holiday writs hides the charity writs (Enqueue all then skips them), and the
+header row fits.
+QW4 passed: Show, Look in and Holiday writs come back as left after a `/reloadui`.
+
+16:26: two queued Butcher Knife writs got 12 knives each (the twin path worked), but the station
+said `Done: 1`: the writ whose knives came from the other's craft wasn't counted. Fixed 2026-12-20
+(CH13). The Rough Cup (item 120410) still reads 12 needed: no cup quest has been accepted since
+counts are learned (UESP says 3); CH7.
+
+CH7 passed (16:35): after a Rough Cup quest was accepted, the other sealed cup writs read 3 needed
+(learned from the quest). The cup is now in the shipped counts too.
+
+Run of 16:36 to 16:43: the accepted cup quest crafted exactly 3. Queued charity writs were crafted
+ahead at every station (Done counts matched the writs). At Rolis, 4 master writs were accepted and
+handed in, then two more rounds of one; then ten charity writs went through the crates in a row,
+each accepted after the last one's box opened, with a single refused offer at the very end (that
+kind already held). Both "A Masterful Weapon" writs were in play but never at the same time (the
+woodworking one in the first round, the blacksmithing axe two rounds later), so AT3 stays open.
+The clothing station stopped one writ with "Your inventory is full" (the game's own reason).
+
+AT3 passed (17:01 to 17:03): both "A Masterful Weapon" quests held at once (blacksmithing Maul,
+woodworking Lightning Staff), told apart as "#19" and "#0000" (same description, so the second
+fell back to its journal index), each crafted at its own station, and Rolis handed both in
+without clicking.
+
+CH13 passed (17:05): an accepted Deep Winter Rough Crate, Bolted quest and a queued sealed writ for
+the same crate: 12 made, then 12 more, `Done: 2`, no "made no progress" stop.
+
+Run of 17:06 to 17:15 (35 writs): crafting, Rolis rounds and crate rounds all worked, but `/wc accept`
+was needed 2 or 3 times. Causes, fixed 2026-12-20: (1) a Rolis round's accept arrived while a
+crate's charity-only accept was still running and was dropped, so its master writs waited; now the
+running one is widened (AT4). (2) A quick word with Rolis during an accept took the writ's use; the
+talk was over before the 3-second check, so the writ was skipped as refused; now retried (AT4).
+(3) Each crate round first tried an Imperial writ while one was held (3 s lost); quests' kinds are
+now learned from their descriptions when accepted (AT5).
+
+AT1, AT4 and AT5 passed (17:19 to 17:27): once WritCrafter had accepted one of each kind, the held
+kinds showed in Debug (`quests already held: Imperial Charity Writ, Deep Winter Charity Writ`) and
+crate rounds went straight to the next Deep Winter writ, no refused tries. Talking to Rolis
+mid-accept: `a conversation opened; trying again when it ends`, then `carrying on accepting`; a
+writ used during a quick talk was retried (`a conversation came and went`). Rolis and crate rounds
+ran back to back with no `/wc accept`. One refused try remained at 17:25, right after a crate
+turn-in; the next round accepted normally.
+
+### Master alchemy writs (2026-12-19)
+
+What changed: one batch on the reagent table when undiscovered traits leave the game's
+prediction incomplete; potions with exactly the writ's effects; a craft that helped an identical
+twin writ isn't taken for a failure; a stack of identical sealed writs counts as that many writs;
+`/wc checkdata` skips partly hidden pairs (PLAN.md §3.1).
+
+**AX1 passed 2026-12-19:** the Brutality-Draining Poison IX, Essence of Detection and Essence of
+Power writs, all needing Dragonthorn with two undiscovered traits, each crafted one batch on the
+reagent table (Debug line shown), then the rest, and all three counted. The Ravage Health writ
+was already counted as crafted.
+
+Found while testing: two identical Gradual Ravage Health Poison IX writs had stacked in one bag
+slot. WritCrafter counted the slot as one writ, crafted 16, marked it done and took it off the
+queue, though the second writ needed its own 16 (tooltip "16 needed"). Fixed: a stack of N needs
+N writs' worth; AX3 and AX5 test it. `/wc checkdata` also listed 7 false problems: crafting had
+discovered some traits, so the game now showed some effects of a pair and hid the rest. Fixed;
+AX4 retests it.
+
+**AX4 passed 2026-12-19 (12:12):** `/wc checkdata` at an alchemy station: reagent effects all 122
+checks match (135 skipped for undiscovered traits), no problems.
+
+Also seen: some potions made for writs showed no gold padlock, across several reloads, until they
+were sold and bought back. After selling them all and crafting the queued writs again, every
+potion had its padlock, still there after a `/reloadui` (2026-12-19). Likely surplus from the
+crafts made before the stack fix; watch for a padlock missing while its writ isn't checked.
+
+### Skill levelling at Rolis (2026-12-19)
+
+What changed: master writ turn-ins at Rolis stop when a skill on the bar reaches rank 4 (can
+morph, or at its highest), with a banner in the middle of the screen (PLAN.md, milestone 5).
+
+**SK3 and SK6 seemed to pass 2026-12-19** (see below), during the New Life Festival's double XP: the turn-ins stopped
+when a morphed skill reached rank 4, with the banner, and two skills ranking up on the same
+turn-in gave one stop.
+
+Found while testing: after a stop the loop wouldn't start again. The stop held back the next
+batch, so when it came with the last writ of a batch, nothing was left to hand in and talking to
+Rolis did nothing. Fixed the same day: the next batch is accepted as usual after a stop
+(accepting gives no experience). SK2 retests it.
+
+Found next: the turn-ins stopped on every rank-up, not only at rank 4, so SK3 and SK6 had passed
+for the wrong reason. The test relied on the event's `maxRank` and the game's "at morph" flag;
+now only rank 4 stops, and a Debug line logs every rank-up. SK3 and SK6 are back in To do, with
+SK8 for ranks 2 and 3.
+
+**SK3, SK2 and SK8 passed 2026-12-19 (12:12)** with the rank-4-only build: Razor Caltrops (a
+morph, `morph 2`) reaching rank 4 stopped the turn-ins with "reached rank 4, its highest" and the
+banner; the conversation closed and the next writ was accepted straight away (`Conversation
+ended: accepting the next batch`, then `Accepted 1`). Efficient Purge reaching rank 3 on the same
+turn-in, and Siege Weapon Shield at rank 3 in an earlier round, didn't stop anything.
+
+Also seen: in two ordinary rounds (11:56, 12:07) the next writ wasn't accepted while standing at
+Rolis. `Talking to Rolis Hlaalu (begin)` logged right after `Turned in 1` shows the conversation
+was still open, and the next batch is only accepted when it closes. **End Conversation After
+Turn-In** was on, so not that; not seen again. The accept step now logs each stage at Debug level,
+so if it recurs the chat shows where it stops.
+
+**SK5 passed 2026-12-19 (12:16):** with the stop setting off, five rounds in a row went through
+(each "Turn-in round done", "Conversation ended", "Accepted 1") although Guard, Proximity
+Detonation, Dawnbreaker of Smiting, Resolving Vigor and Siege Weapon Shield reached rank 4. The
+turn-in gold count grew by 362 each round (362 to 1810), and vouchers likewise (WG8 still needs
+the bank visit and a reload in between).
+
+**WG8 passed 2026-12-19 (12:19)** (without the reload in the middle): the bank deposited the whole
+count, `Deposited 1,810 gold from writs and writ reward sales.` and `Deposited 22 writ vouchers.`
+The earlier shortfall (about two turn-ins) wasn't seen again.
+
+**SK1 and SK6 passed 2026-12-19 (12:19):** Revealing Flare (a base skill, `morph 0`) reaching rank
+4 stopped the turn-ins with "can be morphed now"; Efficient Purge (a morph) also reached rank 4
+on that turn-in, and there was one stop, not two. No next writ was accepted after it, correctly:
+the last writ left wasn't crafted yet.
+
+**AX3 passed 2026-12-19 (17:41):** the second writ of the former stack got its own 16 Essence of
+Ravage Health at the alchemy station, then was accepted and turned in. Annulment (a base skill)
+reaching rank 4 on that turn-in stopped it with "can be morphed now".
+
+**10 new alchemy writs on another character (Does-Many-Thingz), 17:48:** 9 crafted, one of them
+through "one batch on the reagent table". The 10th, a Cowardice Poison IX (Restore Health,
+Cowardice, Hindrance), was refused: all three of its reagents (Luminous Russula, Wormwood,
+Mountain Flower) have undiscovered traits on that character, so the game predicted no potion at
+all, and an empty prediction was still refused before the trust-the-table step. Fixed the same
+day: an empty prediction is treated like a partial one when a reagent has undiscovered traits
+(still refused otherwise). AX6 tests it.
+
+Then 9 Rolis rounds on Does-Many-Thingz (17:50 to 18:01): eight skill stops, each with the right
+message (base skills "can be morphed now", morphs "its highest"), the next writ accepted after
+each, and the gold and voucher counts growing every round (to 3,258 gold and 30 vouchers). Twice
+(17:50, 17:52) the player talked to Rolis again before the next writ was accepted: using a sealed
+writ during a conversation offers no quest, so it was skipped and nothing was accepted, and that
+round had nothing to hand in. Fixed 2026-12-20: while a conversation is open, accepting waits for
+it to end, then carries on (and a missed offer during a conversation is retried, not skipped). AT1
+tests it.
+
 ### Stacked deposits (2026-11-29)
 
 What changed: reward deposits top up the bank's existing stacks of the same item before taking an
@@ -94,6 +343,20 @@ first version, which banked all vouchers; now only the vouchers writs pay are ba
 
 **WG4 passed 2026-11-23:** carrying less gold than the count, the bank visit deposited only
 what was carried, with no error.
+
+**WV3, WV4 and WV6 passed 2026-12-19:** carrying vouchers already, each master writ turned in at
+Rolis gave a voucher Debug line with what it paid (2 each, with the running count); vouchers
+withdrawn from the bank weren't counted or deposited back; a house storage chest deposited
+nothing, leaving the count for the real bank.
+
+**WV5 passed 2026-12-19:** after withdrawing vouchers and turning in master writs, the bank
+deposited only the counted vouchers (`Deposited 5 writ vouchers.`); the ones carried before
+stayed on the character.
+
+Open (2026-12-19): turn-in gold was short by about two turn-ins. Starting from about 10,000 gold,
+after several Rolis rounds (one stopped by a skill at rank 4) and a bank visit, 720 gold was
+left over: the count was empty before the 11:56 turn-in, so only that one's 362 was deposited.
+Being looked into: the chat lines of the earlier turn-ins show whether their payment was seen.
 
 ### Data tables in WritCrafter's own order (2026-11-22)
 

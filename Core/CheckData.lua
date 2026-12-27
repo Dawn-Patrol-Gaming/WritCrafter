@@ -104,8 +104,30 @@ local function CheckAlchemy()
     for _, o in ipairs(owned) do
         confirmed[o.itemId] = {}
     end
+    -- Partly hidden too: with one trait of a shared effect undiscovered, the game shows only the
+    -- effects it can (2026-12-19: 7 false problems after crafting discovered a few traits).
+    local function Hidden(r)
+        if not r.unknown or #r.expected == 0 or #r.actual >= #r.expected then
+            return false
+        end
+        local want = {}
+        for _, effect in ipairs(r.expected) do
+            want[effect] = true
+        end
+        for _, effect in ipairs(r.actual) do
+            if not want[effect] then
+                return false   -- an effect the table doesn't have: a real difference
+            end
+        end
+        return true
+    end
     for _, r in ipairs(results) do
-        if #r.actual == 0 and #r.expected > 0 and r.unknown then
+        if Hidden(r) then
+            -- What the game did show is still confirmed for both.
+            for _, effect in ipairs(r.actual) do
+                confirmed[r.a][effect] = true
+                confirmed[r.b][effect] = true
+            end
             hidden = hidden + 1
             for _, itemId in ipairs({ r.a, r.b }) do
                 if WC.Data.Alchemy.UndiscoveredTraits(itemId) > 0 then

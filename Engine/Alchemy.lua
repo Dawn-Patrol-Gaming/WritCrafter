@@ -36,8 +36,25 @@ local function CraftAlchemy(writ, status)
 
     local resultLink, prospective = GetAlchemyResultingItemLink(solventBag, solventSlot,
         r1Bag, r1Slot, r2Bag, r2Slot, r3Bag, r3Slot)
-    if not resultLink or resultLink == "" or not WC.Reservations.Matches(resultLink, writ) then
-        return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
+    -- The game only predicts effects from traits you've discovered, so with an undiscovered one
+    -- its prediction leaves effects out, or with several it predicts no potion at all (empty
+    -- link; 2026-12-19, a Cowardice Poison IX whose three reagents all had undiscovered traits).
+    -- Then the reagent table (checked against the game by /wc checkdata) is trusted for one
+    -- batch, as the game itself allows: crafting it discovers the traits, and the next batch is
+    -- checked as usual. A known result that doesn't match is still refused.
+    resultLink = resultLink or ""
+    local predicted = resultLink ~= ""
+    if not predicted or not WC.Reservations.Matches(resultLink, writ) then
+        local undiscovered = false
+        for _, itemId in ipairs(combo) do
+            undiscovered = undiscovered or WC.Data.Alchemy.UndiscoveredTraits(itemId) > 0
+        end
+        if not undiscovered or (predicted and prospective == PROSPECTIVE_ALCHEMY_RESULT_KNOWN) then
+            return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
+        end
+        WC.Log.Debug("Alchemy: undiscovered traits, the game's prediction is %s; one batch on the reagent table",
+            predicted and "incomplete" or "empty")
+        prospective = nil   -- never a known result: one batch
     end
 
     local perCraft = zo_max(GetAlchemyResultQuantity(solventBag, solventSlot, 1) or 1, 1)

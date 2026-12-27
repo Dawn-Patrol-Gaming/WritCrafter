@@ -154,9 +154,12 @@ end
 -- needed (optional): how many the writ still needed; anything above it is extra (skills make
 -- several potions or dishes per craft), handed to the Extra Crafted Items reward action.
 function Engine.SayCrafting(count, resultLink, materials, needed)
-    if needed and count > needed then
+    -- No link when the game can't predict the item (alchemy with undiscovered traits).
+    local predicted = resultLink and resultLink ~= ""
+    if needed and count > needed and predicted then
         WC.Rewards.ExpectExtra(resultLink, count - needed)
     end
+    local itemName = predicted and GetItemLinkName(resultLink) or GetString(WRITCRAFTER_CRAFT_UNPREDICTED)
     local parts = {}
     for _, material in ipairs(materials or {}) do
         local name = material.name
@@ -167,9 +170,9 @@ function Engine.SayCrafting(count, resultLink, materials, needed)
         parts[#parts + 1] = name
     end
     if #parts > 0 then
-        Say(WRITCRAFTER_CRAFTING_WITH, count, GetItemLinkName(resultLink), table.concat(parts, ", "))
+        Say(WRITCRAFTER_CRAFTING_WITH, count, itemName, table.concat(parts, ", "))
     else
-        Say(WRITCRAFTER_CRAFTING, count, GetItemLinkName(resultLink))
+        Say(WRITCRAFTER_CRAFTING, count, itemName)
     end
 end
 
@@ -259,6 +262,31 @@ local function Later(ms)
     zo_callLater(function() Step() end, ms)
 end
 
+-- Each of this station's jobs' progress, so a craft that helped another writ isn't taken for a
+-- failure (OtherAdvanced).
+local function AllProgress(jobs)
+    local progress = {}
+    for _, job in ipairs(jobs) do
+        progress[job.id] = job.Progress and job.Progress() or 0
+    end
+    return progress
+end
+
+-- Whether a job other than this one moved on since then: more progress, or finished and gone (an
+-- accepted writ's task leaves the journal once done, and its job with it; 2026-12-20, an accepted
+-- charity writ and a queued one asking for the same furnishing). A job with nothing to count
+-- reports math.huge, and counts only if it had something to count before. Returns that job's id.
+local function OtherAdvanced(jobs, before, exceptId)
+    local now = AllProgress(jobs)
+    for id, progress in pairs(before) do
+        local current = now[id]
+        if id ~= exceptId and progress < math.huge and (current == nil or current > progress) then
+            return id
+        end
+    end
+    return nil
+end
+
 function Step()
     if not running then
         return
@@ -301,6 +329,17 @@ function Step()
                 if job.OnGone then
                     job.OnGone()
                 end
+            elseif waiting and waiting.id == id and job.Progress() <= waiting.progress
+                and OtherAdvanced(jobs, waiting.others, id) then
+                -- No progress on this writ, but on another: two writs asking for the same item,
+                -- and the items were set aside for the other (2026-12-19, two alchemy writs for
+                -- one potion). The craft worked; carry on, and the next one goes to this writ.
+                -- That writ counts as crafted for in "Done: N" (2026-12-20: two knife writs said 1).
+                local other = OtherAdvanced(jobs, waiting.others, id)
+                worked[other] = worked[other] or true
+                waiting = nil
+                Later(SETTLE_MS)
+                return
             elseif waiting and waiting.id == id and job.Progress() <= waiting.progress then
                 if not waiting.retried then
                     waiting.retried = true   -- the new items may not have reached the bag yet
@@ -361,13 +400,13 @@ function Step()
                         -- Not a craft (e.g. a reagent moved into the backpack): no craft event
                         -- follows, so check the progress again after a short pause.
                         worked[id] = true
-                        waiting = { id = id, progress = job.Progress() }
+                        waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
                         Later(SETTLE_MS * 2)
                         return
                     end
                     if issued then
                         worked[id] = job.source == "rewards" and "rewards" or true
-                        waiting = { id = id, progress = job.Progress() }
+                        waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
                         if job.source == "rewards" then
                             -- In case taking things apart doesn't report like a craft does, look
                             -- again after a while rather than waiting for ever.

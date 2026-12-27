@@ -35,12 +35,14 @@ local function AddWritLines(control, link, uid)
         status = Color(RED, GetString(WRITCRAFTER_TT_CANNOT))
     end
     -- Writs that need several items (alchemy, provisioning) always say how many.
-    if not (crafted and crafted.crafted) and writ.required > 1 then
+    -- A stack of identical writs needs that many times as many (the status counts the stack).
+    local required = crafted and crafted.required or writ.required
+    if not (crafted and crafted.crafted) and required > 1 then
         local have = crafted and crafted.have or 0
         if have > 0 then
-            status = status .. Color(GREY, zo_strformat(WRITCRAFTER_TT_PARTIAL, have, writ.required))
+            status = status .. Color(GREY, zo_strformat(WRITCRAFTER_TT_PARTIAL, have, required))
         else
-            status = status .. Color(GREY, zo_strformat(WRITCRAFTER_TT_NEEDED, writ.required))
+            status = status .. Color(GREY, zo_strformat(WRITCRAFTER_TT_NEEDED, required))
         end
     end
 

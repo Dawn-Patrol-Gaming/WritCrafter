@@ -36,8 +36,13 @@ local FILTER_ALL, FILTER_QUEUED, FILTER_NOT_QUEUED, FILTER_DONE, FILTER_CANNOT =
 -- Station column: where a writ can be crafted, in the order Sort by station groups them.
 local STATION_GRAND_MASTER, STATION_SET, STATION_ANY = 1, 2, 3
 
-local control, list, showCombo, sortHeaders, gpvBox
+-- Look in menu: where the list takes writs from (and so what Enqueue all queues).
+local PLACE_ALL, PLACE_BACKPACK, PLACE_BANK = 1, 2, 3
+
+local control, list, showCombo, placeCombo, sortHeaders, gpvBox
 local filter = FILTER_ALL
+local place = PLACE_ALL
+local holidays = true   -- Holiday writs box: list New Life charity writs too
 local sortKey, sortUp   -- nil: station order
 local entries = {}      -- every sealed writ found when the window was last filled
 local shown = {}        -- the entries the list shows now (filter and sort applied)
@@ -220,7 +225,8 @@ local FILTERS = {
 local function FillList()
     local rows, keep = {}, FILTERS[filter]
     for _, entry in ipairs(entries) do
-        if keep(StateOf(entry)) then
+        local here = place == PLACE_ALL or (place == PLACE_BANK) == entry.inBank
+        if here and (holidays or not entry.writ.charity) and keep(StateOf(entry)) then
             rows[#rows + 1] = entry
         end
     end
@@ -284,7 +290,7 @@ end
 -- Queue or state changed somewhere (here, right-click, a station): redraw rows in place.
 function Window.OnQueueChanged()
     if control and not control:IsHidden() then
-        if filter == FILTER_ALL then
+        if filter == FILTER_ALL and place == PLACE_ALL and holidays then
             ZO_ScrollList_RefreshVisible(list)
             UpdateSummary()
         else
@@ -475,6 +481,15 @@ function Window.DequeueAll()
     WC.Queue.RemoveAll(uids)
 end
 
+-- The Holiday writs box (its label toggles it too).
+function Window.ToggleHoliday()
+    local box = control:GetNamedChild("Holiday")
+    ZO_CheckButton_SetCheckState(box, not ZO_CheckButton_IsChecked(box))
+    holidays = ZO_CheckButton_IsChecked(box)
+    WC.settings.queueHolidays = holidays
+    FillList()
+end
+
 -- Back to station order (the order you'd walk the stations in), clearing any column sort.
 function Window.SortByStation()
     sortKey, sortUp = nil, nil
@@ -484,8 +499,20 @@ function Window.SortByStation()
     FillList()
 end
 
+-- The filters as last left (saved settings, so they survive reloads and follow the settings scope).
+local function ApplySavedFilters()
+    local settings = WC.settings
+    filter = FILTERS[settings.queueShow] and settings.queueShow or FILTER_ALL
+    place = (settings.queuePlace == PLACE_BACKPACK or settings.queuePlace == PLACE_BANK) and settings.queuePlace or PLACE_ALL
+    holidays = settings.queueHolidays ~= false
+    showCombo:SelectItemByIndex(filter, true)
+    placeCombo:SelectItemByIndex(place, true)
+    ZO_CheckButton_SetCheckState(control:GetNamedChild("Holiday"), holidays)
+end
+
 function Window.Open()
     gpvBox:SetText(tostring(WC.settings.maxGoldPerVoucher))
+    ApplySavedFilters()
     entries = BuildEntries()
     FillList()
     SCENE_MANAGER:ShowTopLevel(control)
@@ -559,9 +586,32 @@ function Window.Init()
         { name = GetString(WRITCRAFTER_QUEUE_SHOW_CANNOT),     value = FILTER_CANNOT },
     }, function(value)
         filter = value
+        WC.settings.queueShow = value
         FillList()
     end)
     showCombo:SelectItemByIndex(FILTER_ALL, true)
+
+    control:GetNamedChild("PlaceLabel"):SetText(GetString(WRITCRAFTER_QUEUE_LOOK_IN))
+    placeCombo = ZO_ComboBox_ObjectFromContainer(control:GetNamedChild("Place"))
+    FillCombo(placeCombo, {
+        { name = GetString(WRITCRAFTER_QUEUE_LOOK_ALL),   value = PLACE_ALL },
+        { name = GetString(WRITCRAFTER_QUEUE_WHERE_BAG),  value = PLACE_BACKPACK },
+        { name = GetString(WRITCRAFTER_QUEUE_WHERE_BANK), value = PLACE_BANK },
+    }, function(value)
+        place = value
+        WC.settings.queuePlace = value
+        FillList()
+    end)
+    placeCombo:SelectItemByIndex(PLACE_ALL, true)
+
+    control:GetNamedChild("HolidayLabel"):SetText(GetString(WRITCRAFTER_QUEUE_HOLIDAY))
+    local holidayBox = control:GetNamedChild("Holiday")
+    ZO_CheckButton_SetChecked(holidayBox)
+    ZO_CheckButton_SetToggleFunction(holidayBox, function(_, checked)
+        holidays = checked
+        WC.settings.queueHolidays = checked
+        FillList()
+    end)
 
     ESO_Dialogs["WRITCRAFTER_QUEUE_OVERRIDE"] = {
         title = { text = WRITCRAFTER_QUEUE_OVERRIDE_TITLE },

@@ -104,6 +104,9 @@ and which are not pruned key by key.
 | `rolisTurnIn` | `true` | Step through the master writ turn-in when you talk to Rolis Hlaalu |
 | `rolisClose` | `true` | End the conversation after the last master writ is handed in |
 | `rolisAcceptNext` | `true` | Then accept the next batch of crafted writs |
+| `rolisStopOnSkill` | `true` | Stop the turn-ins when a skill on the bar reaches rank 4 (can morph, or at its highest), end the conversation; the next batch is still accepted (fixed 2026-12-19: holding it back left nothing to hand in) (`Writs/Rolis.lua`) |
+| `charityTurnIn` | bool | `true` | Turn In Charity Writs: at a delivery crate or Selvari Abello, hand in a crafted New Life charity writ (`Writs/Dialogs.lua`) |
+| `charityAcceptNext` | bool | `true` | Accept the Next Charity Writ After Turning In: when the turn-in conversation ends, accept the next crafted charity writ (one of each kind) |
 | `dailyAccept` | `{ [craft] = true }` for all 7 | Accept that craft's daily writ at writ boards |
 | `dailyTurnIn` | `{ [craft] = true }` for all 7 | Turn that craft's daily writ in at delivery crates |
 
@@ -143,6 +146,7 @@ with no `default` there is Leave in Bag). The defaults were set to the author's 
 | `recipesSuperior` | leave, deposit, junk, sell | deposit | Blue recipes |
 | `recipesEpic` | leave, deposit, junk, sell | deposit | Purple and gold recipes |
 | `psijic` | leave, deposit | deposit | Psijic Ambrosia recipe fragments |
+| `stylePages` | leave, deposit | deposit | Outfit style pages (e.g. from New Life charity writ boxes). Never opened, since that uses the page |
 | `extras` | leave, deposit, sell | sell | Not from boxes: what a writ craft makes beyond what the writ needs (potions, poisons, food) |
 
 Settings only store a kind's action when it differs from the default, so changing a default
@@ -171,6 +175,9 @@ until the new kind gets its own entry.
 | `writStatus` | bool | `true` | The daily writ status strip |
 | `writStatusX`, `writStatusY` | `false` or screen pixels | `false` | The strip's left/top once you've dragged it; `false` = default spot above the attribute bars |
 | `stationMarkers` | `"off"`, `"all"`, `"queued"` | `"queued"` | Markers over house stations for master writs: off, every writ in your bag, queued writs only |
+| `queueShow` | `1` all, `2` queued, `3` not queued, `4` already crafted, `5` can't craft | `1` | Queue window: the Show menu as last left |
+| `queuePlace` | `1` backpack and bank, `2` backpack, `3` bank | `1` | Queue window: the Look in menu as last left |
+| `queueHolidays` | bool | `true` | Queue window: the Holiday writs box as last left (charity writs listed) |
 | `tooltip` | bool | `true` | WritCrafter's lines on master writ tooltips |
 | `tooltipMaterials` | bool | `true` | The materials list in those tooltips |
 | `iconCrafted` | bool | `true` | Inventory badge: writ crafted (green), partly crafted (amber) |
@@ -244,6 +251,8 @@ an ordinary item on another until the file is copied.
 | `grandMaster` | `Engine/Smithing.lua` | `[craft] = { [setId] = true }` | Sets your Grand Master stations have, learned each time you use one, so the queue window's Station column knows them anywhere. Only ever added to. A craft key with an empty table means a Grand Master station for it was seen but had no sets |
 | `stations` | `UI/Markers.lua` | `["house:<houseId>:<owner>"] = { { craft, x, y, z, set, gm }, ... }` | Stations you've used in houses (nothing is recorded outside houses). `x, y, z` are world coordinates in centimetres; `set` is the station's set ID, `0` for a plain one; `gm = true` for a Grand Master station. A station within 3 m of a recorded one of the same craft replaces it. Used after the shipped furniture list and the furniture's name, for stations neither identifies |
 | `stationKinds` | `UI/Markers.lua` | `[furnitureDataId] = craft` | Station furniture whose name doesn't say its craft ("Maormer Cookfire"), learned when you use one. The ID is the same in every house |
+| `charityCounts` | `Writs/Master.lua` | `[itemId] = count` | How many of a furnishing a New Life charity writ asks for, learned from accepted quests (the sealed writ's text gives no count). Only stored when it differs from the shipped counts (`CHARITY_COUNTS`, else 12). Used for sealed charity writs |
+| `charityKinds` | `Writs/Rolis.lua` | `[quest description] = "charity:<writ name>"` | Which kind (Deep Winter, Imperial) each charity quest is, learned when WritCrafter accepts one: both quests share a name, not a description. Lets Accept Crafted Writs skip a kind you already hold instead of waiting for the game to refuse it |
 
 ## 6. Working with the file
 

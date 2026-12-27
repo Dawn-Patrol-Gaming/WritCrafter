@@ -38,6 +38,9 @@ WC.DEFAULTS = {
     rolisTurnIn       = true,       -- step through the turn-in dialog when you talk to Rolis Hlaalu
     rolisClose        = true,       -- end the conversation after the last master writ is handed in
     rolisAcceptNext   = true,       -- then accept the next batch of crafted writs
+    rolisStopOnSkill  = true,       -- stop handing in when a slotted skill reaches rank 4 (morph or max)
+    charityTurnIn     = true,       -- hand in crafted New Life charity writs at their crate or to Selvari Abello
+    charityAcceptNext = true,       -- then accept the next crafted charity writ (one of each kind)
     -- Daily writ dialogs, per craft: accept at writ boards, turn in at delivery crates.
     dailyAccept       = {
         [CRAFTING_TYPE_BLACKSMITHING] = true, [CRAFTING_TYPE_CLOTHIER] = true, [CRAFTING_TYPE_WOODWORKING] = true,
@@ -57,6 +60,9 @@ WC.DEFAULTS = {
     rewardStackBank   = true,       -- Stack All in the bank once reward deposits have gone through
     rewardActions     = {},         -- [reward kind] = WC.Rewards.* action; missing = the kind's default (Rewards.KINDS)
     stationMarkers    = "queued",   -- WC.Markers.OFF / ALL / QUEUED: markers over stations for master writs
+    queueShow         = 1,          -- queue window filters, remembered: Show (status), Look in (place),
+    queuePlace        = 1,          -- and whether holiday (charity) writs are listed
+    queueHolidays     = true,
     tooltip           = true,
     tooltipMaterials  = true,
     iconCrafted       = true,

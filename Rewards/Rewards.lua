@@ -44,6 +44,8 @@ Rewards.KINDS = {
     { key = "recipesSuperior", actions = { L, D, J, S }, default = D },   -- blue
     { key = "recipesEpic",     actions = { L, D, J, S }, default = D },   -- purple and gold
     { key = "psijic",      actions = { L, D }, default = D },
+    -- Outfit style pages (charity writ boxes, 2026-12-20). Never opened: that uses one up.
+    { key = "stylePages",  actions = { L, D }, default = D },
     -- Not from boxes: what a writ craft makes beyond what the writ needs (potions, poisons, food,
     -- drink; skills make several per craft). They share a stack with the writ's items, so no Junk.
     { key = "extras",      actions = { L, D, S }, default = S },
@@ -113,6 +115,11 @@ function Rewards.KindOf(link)
         return "surveyContainers"
     end
     local itemType, specialized = GetItemLinkItemType(link)
+    -- A page that unlocks its style directly is a collectible item (all seen from charity writ
+    -- boxes, 2026-12-20); one that holds a choice of pages is a container.
+    if specialized == SPECIALIZED_ITEMTYPE_COLLECTIBLE_STYLE_PAGE or specialized == SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE then
+        return "stylePages"
+    end
     if (itemType == ITEMTYPE_CONTAINER or itemType == ITEMTYPE_CONTAINER_STACKABLE)
         and specialized ~= SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE then
         return "containers"
@@ -317,6 +324,23 @@ end
 -- Progress through a run of boxes, shown in the top-right corner: "Opening writ rewards: 3 of 12".
 local runOpened = 0
 local attempts = {}   -- [uid] = times the game didn't open it
+local lastOpenMs = -1   -- when a box was last used, to open it
+
+-- Writ accepting (Writs/Rolis.lua) uses items too, and the game takes one item use at a time: a
+-- sealed writ used while a box opens offers no quest (2026-12-20, after charity turn-ins). Busy:
+-- a box is being opened, or one is waiting that would be opened now.
+function Rewards.Busy()
+    if opening then
+        return true
+    end
+    return WC.settings.rewardOpenBoxes and next(State().rewardBoxes) ~= nil and not IsUnitInCombat("player")
+        and GetNumBagFreeSlots(BAG_BACKPACK) >= MIN_FREE_SLOTS and GetInteractionType() == INTERACTION_NONE
+end
+
+-- Whether a box was opened at or after this frame time (ms).
+function Rewards.OpenedSince(ms)
+    return lastOpenMs >= ms
+end
 
 -- A box is only crossed off once it's really been opened (it's gone, or its stack is smaller):
 -- the game ignores using an item at some moments (seen 2026-11-11: mid-conversation at a
@@ -400,6 +424,7 @@ function Rewards.OpenWaiting()
     Progress(zo_strformat(WRITCRAFTER_REWARD_PROGRESS, runOpened, runOpened - 1 + waiting))
     opening = { uid = uid, gave = {}, stack = GetSlotStackSize(BAG_BACKPACK, slotIndex) }
     opening.untilMs = GetFrameTimeMilliseconds() + LOOT_WINDOW_MS
+    lastOpenMs = GetFrameTimeMilliseconds()
     WC.Util.UseItem(BAG_BACKPACK, slotIndex)
     zo_callLater(function()
         if opening and opening.uid == uid and GetFrameTimeMilliseconds() >= opening.untilMs then
@@ -498,8 +523,9 @@ local function OnSlotUpdate(_, bagId, slotIndex, isNewItem, _, _, stackCountChan
         local kind = Rewards.KindOf(link)
         local action = kind and Apply(bagId, slotIndex, stackCountChange, link, kind) or Rewards.LEAVE
         if WC.settings.logLevel >= WC.Log.LEVEL_DEBUG then
-            WC.Log.Debug(string.format("Reward %s: bag %d, kind %s, setting %s, done %s", link, bagId,
-                tostring(kind), kind and Rewards.ActionFor(kind) or "-", tostring(action)))
+            local itemType, specialized = GetItemLinkItemType(link)
+            WC.Log.Debug(string.format("Reward %s: bag %d, kind %s (type %d/%d), setting %s, done %s", link, bagId,
+                tostring(kind), itemType, specialized, kind and Rewards.ActionFor(kind) or "-", tostring(action)))
         end
         local text = zo_strformat("<<1>> x <<2>>", stackCountChange, link)
         if ACTION_STRING[action] then

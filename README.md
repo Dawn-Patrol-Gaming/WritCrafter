@@ -139,7 +139,8 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
 
 - **Queue:** right-click a sealed master writ → *WritCrafter: craft this writ*, or open the queue
   window (`/wc queue`) to see every writ in your bags and bank with its cost, vouchers, station and
-  status. Sort, filter, and queue or unqueue them all at once.
+  status. Sort, filter by status, by where they are (backpack or bank) and whether holiday writs
+  are listed, and queue or unqueue the writs shown all at once.
 - **Crafting:** queued and accepted writs are crafted at their station, including **Grand Master
   Crafting Stations** (WritCrafter learns which sets yours have each time you use one).
 - **Mimic stones:** used when a style material is excluded or you have none (setting, with a
@@ -147,12 +148,21 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
 - **Accept and turn in:** the *Accept crafted master writs* button, keybind or `/wc accept` accepts
   the writs whose items are already crafted. Talking to Rolis Hlaalu then hands them all in, ends
   the conversation and accepts the next batch.
+- **Levelling skills with writs:** when a skill on your bar reaches rank 4 during the turn-ins
+  (ready to morph, or at its highest), the turn-ins stop, with a large warning in the middle of
+  the screen, so you can morph it or slot another; talk to Rolis again to carry on (setting, on
+  by default).
 - **Accept guard:** using a sealed writ your settings reject, or one this character can't craft
   (unknown motif, recipe or trait), asks first instead of adding a quest you can't finish.
 - **Station markers:** in houses, a marker over each station that can craft your queued writs. A
   station the game already marks for a writ you've accepted keeps only the game's marker.
 - **Never twice:** items already crafted for a writ (in your bag or bank) are set aside for it and
   never crafted again.
+- **New Life Festival charity writs:** Deep Winter and Imperial Charity Writs are queued and
+  crafted like master writs (their furnishing at its own station, which needs the plan), and
+  handed in when you talk to a delivery crate (Deep Winter) or Selvari Abello (Imperial). The game
+  allows one quest of each kind at a time: *Accept crafted master writs* takes one of each, and
+  after each turn-in the next crafted one is accepted.
 
 ### Choosing materials
 

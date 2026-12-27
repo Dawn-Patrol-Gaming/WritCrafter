@@ -58,10 +58,13 @@ local function AllCombos(effects)
             local hb = hasEffect[ids[b]]
             for c = b + 1, #ids do
                 if Possible(ha, hb, hasEffect[ids[c]]) then
+                    -- Exactly the wanted effects: a master writ asks for these and no others, so
+                    -- a fourth effect makes a potion the writ doesn't accept (2026-12-19: one
+                    -- slipped through because undiscovered traits hid it from the prediction).
                     local result = Combine(ids[a], ids[b], ids[c])
-                    local ok = true
+                    local ok = NonContiguousCount(result) == #effects
                     for _, effect in ipairs(effects) do
-                        if not result[effect] then
+                        if not ok or not result[effect] then
                             ok = false
                             break
                         end

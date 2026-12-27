@@ -93,13 +93,82 @@ local function LinkFields(link, kind)
     }, tonumber(f[24]) or 0
 end
 
+-- New Life charity writs (Deep Winter, Imperial; 2026-12-20) have icons of their own. Each asks for
+-- one furnishing or dish, made from a plan or recipe, at that plan's station with the provisioning
+-- call (as their accepted quests show). The item is looked for in the writ fields, the first one
+-- that's something a recipe makes; the Debug line shows the link for checking. Anything else
+-- (other holiday writs, anything new) is left alone.
+Master.CHARITY_REQUIRED = 12
+
+-- The writ's text names the item but no count ("Craft a Rough Bowl, Common"), and the counts
+-- differ: Deep Winter items are 12, some Imperial ones fewer. Known counts by item, then what
+-- accepted quests have shown (charityCounts, account-wide, learned in FromInfo), else 12.
+local CHARITY_COUNTS = {
+    [117943] = 3,   -- Rough Bowl, Common (seen 2026-12-20)
+    [117963] = 3,   -- Rough Bedroll, Basic (UESP)
+    [120410] = 3,   -- Rough Cup, Empty (learned from an accepted quest, 2026-12-20)
+    [118048] = 1,   -- Common Table, Slanted (UESP)
+}
+
+local function CharityCount(itemId)
+    local learned = WC.sv.charityCounts
+    return learned and learned[itemId] or CHARITY_COUNTS[itemId] or Master.CHARITY_REQUIRED
+end
+
+-- An accepted charity quest showed how many of an item it asks for: remember it, and correct
+-- sealed writs already read (the next re-match uses it).
+local function LearnCharityCount(itemId, required)
+    if CharityCount(itemId) == required then
+        return
+    end
+    WC.sv.charityCounts = WC.sv.charityCounts or {}
+    WC.sv.charityCounts[itemId] = required
+    for _, writ in pairs(cache) do
+        if writ and writ.charity and writ.resultId == itemId then
+            writ.required = required
+        end
+    end
+end
+
+local function Charity(link)
+    local f = { ZO_LinkHandler_ParseLink(link) }
+    local itemId, listIndex, recipeIndex
+    for i = 10, 23 do
+        local id = tonumber(f[i]) or 0
+        if id > 0 then
+            local _, list, recipe = GetRecipeInfoFromItemId(id)
+            if list and recipe then
+                itemId, listIndex, recipeIndex = id, list, recipe
+                break
+            end
+        end
+    end
+    local station = listIndex and select(7, GetRecipeInfo(listIndex, recipeIndex))
+    local required = itemId and CharityCount(itemId) or Master.CHARITY_REQUIRED
+    WC.Log.Debug("Holiday writ %s: item %s, station %s, %d needed; text \"%s\"",
+        GetItemLinkName(link), tostring(itemId), tostring(station), required,
+        (GenerateMasterWritBaseText(link) or ""):gsub("\n", " / "))
+    if not station or station == 0 then
+        return nil
+    end
+    return {
+        link     = link,
+        craft    = station,
+        kind     = Master.KIND_PROVISIONING,
+        charity  = true,   -- not accepted at Rolis: it's handed in at a crate or to Selvari Abello
+        resultId = itemId,
+        vouchers = zo_round((tonumber(f[24]) or 0) / 10000),
+        required = required,
+    }
+end
+
 local function Build(link)
     if GetItemLinkItemType(link) ~= ITEMTYPE_MASTER_WRIT then
         return nil
     end
     local craft = CRAFT_BY_ICON[GetItemLinkInfo(link)]
     if not craft then
-        return nil   -- holiday writs and anything new
+        return Charity(link)
     end
     local kind = KIND_BY_CRAFT[craft]
     local fields, reward = LinkFields(link, kind)
@@ -175,7 +244,25 @@ local function FromInfo(info, required)
         quality = info.quality, setId = info.setId, trait = info.trait, style = info.style,
         effects = { zo_floor(packed / 65536) % 64, zo_floor(packed / 256) % 64, packed % 64 },
     }
-    return Fill({ craft = info.craft, kind = kind, required = required, vouchers = 0 }, fields)
+    -- New Life charity writs (2026-12-20) come through as provisioning writs, some naming a
+    -- furnishing. Its plan is crafted with the same provisioning call, but at the plan's own
+    -- station (woodworking, blacksmithing, clothing...), so the writ belongs to that station.
+    local craft, charity = info.craft, nil
+    if kind == Master.KIND_PROVISIONING then
+        local _, listIndex, recipeIndex = GetRecipeInfoFromItemId(info.itemId)
+        if listIndex and recipeIndex then
+            local station = select(7, GetRecipeInfo(listIndex, recipeIndex))
+            if station and station ~= 0 then
+                craft = station
+            end
+            -- A furnishing: only charity writs ask for one. Its count teaches sealed writs.
+            if craft ~= CRAFTING_TYPE_PROVISIONING then
+                charity = true
+                LearnCharityCount(info.itemId, required)
+            end
+        end
+    end
+    return Fill({ craft = craft, kind = kind, required = required, vouchers = 0, charity = charity }, fields)
 end
 
 Master.FromInfo = FromInfo
@@ -242,11 +329,17 @@ end
 -- Turned in or abandoned: forget it. A new quest may be looked for again.
 function Master.OnJournalChanged(event, ...)
     if event == EVENT_QUEST_REMOVED then
+        -- Quests sharing this name were known by tagged names ("Name #1a2b", see WC.Daily): forget
+        -- those too. One still in the journal is looked for again under the name it has now.
         local questName = select(3, ...)
-        if WC.character.acceptedWrits then
-            WC.character.acceptedWrits[questName] = nil
+        local prefix = questName .. " #"
+        for _, list in ipairs({ WC.character.acceptedWrits or {}, searched }) do
+            for key in pairs(list) do
+                if key == questName or key:sub(1, #prefix) == prefix then
+                    list[key] = nil
+                end
+            end
         end
-        searched[questName] = nil
     elseif event == EVENT_QUEST_ADDED then
         ZO_ClearTable(searched)
     end

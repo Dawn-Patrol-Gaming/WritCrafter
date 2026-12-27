@@ -45,6 +45,8 @@ local CANDIDATE_TYPES = {
     [ITEMTYPE_POISON]        = WC.Master.KIND_ALCHEMY,
     [ITEMTYPE_FOOD]          = WC.Master.KIND_PROVISIONING,
     [ITEMTYPE_DRINK]         = WC.Master.KIND_PROVISIONING,
+    -- New Life charity writs come through as provisioning writs naming a furnishing (2026-12-20)
+    [ITEMTYPE_FURNISHING]    = WC.Master.KIND_PROVISIONING,
 }
 
 -- Whether items of this type can ever be set aside for a writ (cheap row check).
@@ -216,11 +218,13 @@ end
 
 local candidateCount = 0
 
--- Takes items for one writ from its matching candidates (byKey, already in claim order):
+-- Takes items for a writ from its matching candidates (byKey, already in claim order):
 -- calls onTake(candidate, quantity) for each one used, and returns how many are still missing.
--- Shared by accepted and sealed writs, which only differ in where the claim is recorded.
-local function Claim(byKey, writ, onTake)
-    local need = writ.required
+-- need: how many in all (default the writ's own count; a stack of identical sealed writs needs
+-- that many times it). Shared by accepted and sealed writs, which only differ in where the
+-- claim is recorded.
+local function Claim(byKey, writ, onTake, need)
+    need = need or writ.required
     local key = WritKey(writ)
     local candidates = key and byKey[key]
     if candidates then
@@ -255,7 +259,10 @@ local function Rebuild()
             if itemType == ITEMTYPE_MASTER_WRIT then
                 local writ = WC.Master.Parse(GetItemLink(bagId, slotIndex))
                 if writ then
-                    writs[#writs + 1] = { uid = WC.Util.UniqueId(bagId, slotIndex), writ = writ, bagId = bagId }
+                    -- Identical sealed writs stack in one slot (2026-12-19: two alchemy writs
+                    -- from New Life boxes); a stack of N needs N writs' worth of items.
+                    writs[#writs + 1] = { uid = WC.Util.UniqueId(bagId, slotIndex), writ = writ, bagId = bagId,
+                        count = zo_max(GetSlotStackSize(bagId, slotIndex), 1) }
                 end
             else
                 local kind = CANDIDATE_TYPES[itemType]
@@ -330,6 +337,7 @@ local function Rebuild()
     end)
     for _, entry in ipairs(writs) do
         local writ = entry.writ
+        local required = writ.required * entry.count
         local inBackpack, inBank = 0, 0
         local assigned = {}
         local need = Claim(byKey, writ, function(candidate, take)
@@ -341,10 +349,11 @@ local function Rebuild()
             else
                 inBank = inBank + take   -- bank and ESO Plus bank together
             end
-        end)
+        end, required)
         statusByUid[entry.uid] = {
-            required   = writ.required,
-            have       = writ.required - need,
+            required   = required,
+            have       = required - need,
+            writs      = entry.count,
             crafted    = need == 0,
             inBackpack = inBackpack,
             inBank     = inBank,
