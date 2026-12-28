@@ -219,12 +219,12 @@ local function OnStationClosed()
         local tasks = {}
         for task in pairs(this.daily) do tasks[#tasks + 1] = task end
         table.sort(tasks)
-        local unknownBefore, unknownAfter = 0, 0
+        local discoverBefore, discoverAfter = 0, 0
         for itemId, unknown in pairs(this.unknown) do
-            unknownBefore, unknownAfter = unknownBefore + unknown, unknownAfter + WC.Data.Alchemy.UndiscoveredTraits(itemId)
+            discoverBefore, discoverAfter = discoverBefore + unknown, discoverAfter + WC.Data.Alchemy.UndiscoveredTraits(itemId)
         end
         log:Add("station", {
-            unknownBefore = unknownBefore, unknownAfter = unknownAfter,
+            discoverBefore = discoverBefore, discoverAfter = discoverAfter,
             craft = craft, isGrandMaster = this.isGrandMaster, rank = craft ~= 0 and GetRank(craft) or nil, isPlus = IsESOPlusSubscriber(),
             tasks = tasks, dailyLeft = dailyLeft, master = master, masterLeft = masterLeft, rewards = this.rewards, rewardsLeft = rewardsLeft,
             crafts = this.crafts, completed = this.completed, failed = this.failed, said = this.said, ms = closedMs - this.openedMs,
@@ -237,15 +237,28 @@ end
 -- What WritCrafter is about to make, and where its materials are.
 local function OnCrafting(count, resultLink, materials, needed)
     if not visit then return end
-    local onlyInBank, unknownReagents = 0, 0
+    local onlyInBank, unknownReagents, reagents = 0, 0, {}
     for _, material in ipairs(materials or {}) do
         if material.itemId then
             local backpack, bank, craftBag = GetItemLinkStacks(WC.Inventory.GetLink(material.itemId))
             if backpack + craftBag < (material.count or 1) and bank > 0 then onlyInBank = onlyInBank + 1 end
-            local unknown = WC.Data.Alchemy.UndiscoveredTraits(material.itemId)
-            if unknown > 0 then
-                unknownReagents = unknownReagents + 1
-                visit.unknown[material.itemId] = visit.unknown[material.itemId] or unknown
+            if WC.Data.Alchemy.UndiscoveredTraits(material.itemId) > 0 then unknownReagents = unknownReagents + 1 end
+            if WC.Data.Alchemy.REAGENTS[material.itemId] then reagents[#reagents + 1] = material.itemId end
+        end
+    end
+    -- A craft only discovers traits that show in its result. Those are the effects the reagents make (WritCrafter's reagent
+    -- table) that the game's prediction leaves out, since it only predicts discovered traits. Only such crafts count for AX2.
+    if #reagents >= 2 then
+        local predicted = {}
+        local link = resultLink ~= "" and resultLink or nil
+        for _, effect in ipairs(link and WC.Reservations.PotionEffects(link) or {}) do predicted[effect] = true end
+        local discovers = false
+        for effect in pairs(WC.Data.Alchemy.Combine(unpack(reagents))) do
+            if not predicted[effect] then discovers = true end
+        end
+        if discovers then
+            for _, itemId in ipairs(reagents) do
+                visit.unknown[itemId] = visit.unknown[itemId] or WC.Data.Alchemy.UndiscoveredTraits(itemId)
             end
         end
     end

@@ -149,8 +149,10 @@ local more = {
             DescribeStation)
     end },
     { id = "AX2", what = "Crafting with undiscovered traits discovers them", Check = function(session)
-        return Every(session, "station", function(d) return d.craft == ALCHEMY and (d.unknownBefore or 0) > 0 and d.completed > 0 end,
-            function(d) return d.unknownAfter < d.unknownBefore end, function(d) return d.unknownAfter .. " are still unknown" end)
+        -- Only crafts whose result shows an undiscovered trait (discoverBefore, see WritCrafterTests' OnCrafting): a trait a
+        -- craft doesn't use can't be discovered by it.
+        return Every(session, "station", function(d) return d.craft == ALCHEMY and (d.discoverBefore or 0) > 0 and d.completed > 0 end,
+            function(d) return d.discoverAfter < d.discoverBefore end, function(d) return d.discoverAfter .. " are still unknown" end)
     end },
 
     -- Levelling skills with writs

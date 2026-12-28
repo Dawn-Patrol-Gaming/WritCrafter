@@ -520,7 +520,7 @@ Rules("SK4", { Round() }, { Round({ said = { "Turn-ins stopped: x" } }) })
 Rules("AX5", { E("writ from a stack", { left = 1 }, 3), E("master writ accepted", {}, 4) })
 Check("AX5: moved, not used", tostring((Judge("AX5", { E("writ from a stack", { left = 1 }, 3) }))), "nil")
 Rules("AX6", { Station(4, { master = 1, crafts = { { unknownReagents = 3 } } }) }, { Station(4, { master = 1, said = { "it doesn't match the writ" } }) })
-Rules("AX2", { Station(4, { unknownBefore = 3, unknownAfter = 0 }) }, { Station(4, { unknownBefore = 3, unknownAfter = 3 }) })
+Rules("AX2", { Station(4, { discoverBefore = 3, discoverAfter = 0 }) }, { Station(4, { discoverBefore = 3, discoverAfter = 3 }) })
 Check("AX2: nothing was unknown", tostring((Judge("AX2", { Station(4) }))), "nil")
 local function Rank(changes)
     local d = { rank = 4, during = "rolis", stops = true, notices = true, said = { "Turn-ins stopped: x" }, banner = "Skill Ready to Morph" }
