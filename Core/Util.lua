@@ -26,7 +26,7 @@ function Util.UniqueId(bagId, slotIndex)
 end
 
 -- Using and moving items are protected game functions: called through the game's secure call
--- when they are, directly otherwise.
+-- when they are, directly otherwise. (Items are used through WC.ItemUse, one at a time.)
 local function CallProtected(name, ...)
     if IsProtectedFunction(name) then
         CallSecureProtected(name, ...)
@@ -34,21 +34,7 @@ local function CallProtected(name, ...)
         _G[name](...)
     end
 end
-
--- true while a Util.UseItem call is in progress: lets other code (the master writ accept guard)
--- tell WritCrafter's own item use apart from the player's, since both end up calling the same
--- protected UseItem.
-local automatedUse = false
-
-function Util.IsAutomatedUse()
-    return automatedUse
-end
-
-function Util.UseItem(bagId, slotIndex)
-    automatedUse = true
-    CallProtected("UseItem", bagId, slotIndex)
-    automatedUse = false
-end
+Util.CallProtected = CallProtected
 
 function Util.MoveItem(fromBag, fromSlot, toBag, toSlot, quantity)
     CallProtected("RequestMoveItem", fromBag, fromSlot, toBag, toSlot, quantity)

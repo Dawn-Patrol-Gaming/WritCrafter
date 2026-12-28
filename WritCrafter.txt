@@ -17,6 +17,7 @@ Strings/en.lua
 
 Core/Init.lua
 Core/Util.lua
+Core/ItemUse.lua
 Data/Alchemy.lua
 Data/Smithing.lua
 Data/Enchanting.lua

@@ -19,6 +19,10 @@ local WC = WritCrafter
 --   OnDone()     optional, called once when it's finished
 --   OnGone()     optional
 --   source       "daily" or "master", for the start notice
+--   isWritCraft  optional, false for work that isn't a writ item (taking writ rewards apart): it
+--                isn't counted in "Done: N" and doesn't bring up the "crafting started" notice
+--   noAnswerMs   optional: if no craft event follows a call within this long, look again (for
+--                work the game may not report like a craft)
 local Engine = {}
 WC.Engine = Engine
 
@@ -26,7 +30,6 @@ local SETTLE_MS = 300     -- after a craft completes, let the bag updates land b
 local BUSY_RETRY_MS = 200
 local WAIT_MS = 300
 local MAX_WAITS = 10      -- per job and visit, so a station that never becomes ready can't loop
-local REWARDS_TIMEOUT_MS = 8000   -- longest a batch of writ rewards takes to come apart
 
 -- Master writ crafters, by writ kind: function(writ, status) -> as Job.Craft; and optional
 -- progress functions (writ, status) -> number (default: items made).
@@ -67,13 +70,25 @@ local craftSkill
 local waiting        -- { id, progress } for the craft in progress
 local waits = {}     -- [id] = times this job asked to wait during this visit
 local skipped = {}   -- [id] = true: not crafted again during this station visit
-local worked = {}    -- [id] = true: crafted for during this visit
+local worked = {}    -- [id] = job: crafted for during this visit
 local finished = 0   -- jobs finished during this visit
 local announced = false  -- the "crafting started" notice was shown this visit
 local startPlayed = false  -- its sound was played (just before the first craft call)
 local dailyQuests = {}   -- [quest] = true: daily writs crafted for during this visit
 local problems = 0       -- jobs that couldn't be crafted this visit
 local firstProblem       -- the first problem's text, for the banner
+
+local function IsWritCraft(job)
+    return job.isWritCraft ~= false
+end
+
+local function JobById(jobs, id)
+    for _, job in ipairs(jobs) do
+        if job.id == id then
+            return job
+        end
+    end
+end
 
 local function Problem(text)
     problems = problems + 1
@@ -235,7 +250,7 @@ end
 local function WritKinds(jobs)
     local daily, master = false, false
     for _, job in ipairs(jobs) do
-        if job.State() == "active" then   -- (reward jobs are neither)
+        if job.State() == "active" then   -- (work that isn't a writ craft is neither)
             daily = daily or job.source == "daily"
             master = master or job.source == "master"
         end
@@ -310,10 +325,10 @@ function Step()
     for _, job in ipairs(jobs) do
         present[job.id] = true
     end
-    for id, kind in pairs(worked) do
+    for id, job in pairs(worked) do
         if not present[id] then
             worked[id] = nil
-            if kind ~= "rewards" then
+            if IsWritCraft(job) then
                 finished = finished + 1
             end
             if waiting and waiting.id == id then
@@ -336,7 +351,7 @@ function Step()
                 -- one potion). The craft worked; carry on, and the next one goes to this writ.
                 -- That writ counts as crafted for in "Done: N" (2026-12-20: two knife writs said 1).
                 local other = OtherAdvanced(jobs, waiting.others, id)
-                worked[other] = worked[other] or true
+                worked[other] = worked[other] or JobById(jobs, other) or {}   -- (gone already: a writ craft)
                 waiting = nil
                 Later(SETTLE_MS)
                 return
@@ -356,8 +371,8 @@ function Step()
                     waiting = nil
                 end
                 if worked[id] then
-                    if worked[id] ~= "rewards" then
-                        finished = finished + 1   -- writ items only: deconstructing rewards isn't one
+                    if IsWritCraft(job) then
+                        finished = finished + 1
                     end
                     worked[id] = nil
                 end
@@ -385,7 +400,7 @@ function Step()
                         end
                         issued, reason = false, GetString(WRITCRAFTER_CRAFT_STATION_NOT_READY)
                     end
-                    if issued and not announced and job.source ~= "rewards" then
+                    if issued and not announced and IsWritCraft(job) then
                         announced = true
                         -- The sound is normally already played by CraftSounds; not for a move.
                         local sound = not startPlayed and SOUNDS.QUEST_OBJECTIVE_STARTED or nil
@@ -399,23 +414,21 @@ function Step()
                     if issued == "moved" then
                         -- Not a craft (e.g. a reagent moved into the backpack): no craft event
                         -- follows, so check the progress again after a short pause.
-                        worked[id] = true
+                        worked[id] = job
                         waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
                         Later(SETTLE_MS * 2)
                         return
                     end
                     if issued then
-                        worked[id] = job.source == "rewards" and "rewards" or true
+                        worked[id] = job
                         waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
-                        if job.source == "rewards" then
-                            -- In case taking things apart doesn't report like a craft does, look
-                            -- again after a while rather than waiting for ever.
+                        if job.noAnswerMs then
                             local thisWait = waiting
                             zo_callLater(function()
                                 if running and waiting == thisWait then
                                     Step()
                                 end
-                            end, REWARDS_TIMEOUT_MS)
+                            end, job.noAnswerMs)
                         end
                         return   -- EVENT_CRAFT_COMPLETED continues the run
                     end

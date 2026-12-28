@@ -15,27 +15,15 @@ WC.Rolis = Rolis
 
 local OFFER_TIMEOUT_MS = 3000   -- no offer by then: the game refused the writ
 local NEXT_WRIT_MS     = 300    -- pause between writs, so the journal settles
-local BOX_WAIT_STEP_MS = 500    -- checking again whether reward boxes are done opening
-local BOX_WAIT_MAX_MS  = 15000  -- longest a round waits for them
 
 local Say = WC.Util.Say
 
 -- Accepting ------------------------------------------------------------------------------------
 
-local run   -- { accepted, skipped = {uid}, skippedCraft = {craft}, waiting = {uid, craft}, manual, resume }
--- An NPC conversation is open: using a sealed writ then offers no quest (2026-12-19: talking to
--- Rolis again before the next writ was accepted left that round with nothing to hand in), so
--- accepting waits for it to end and then carries on (run.resume).
-local inChatter = false
-local lastChatterMs = -1   -- when the last conversation began (see OfferTimeout)
-
--- Which kind each charity quest is: both kinds' quests share one name, but not a description.
--- Learned when WritCrafter accepts one (charityKinds, account-wide: description -> the sealed
--- writ's kind), so a kind you hold isn't tried and refused every round (2026-12-20).
-local function DescriptionKey(journalIndex)
-    local _, description = GetJournalQuestInfo(journalIndex)
-    return description or ""
-end
+-- { accepted, charity, skipped = {uid}, skippedCraft = {craft}, waiting = {uid, craft, charity},
+-- manual, charityOnly }. Each writ is used through WC.ItemUse, which waits until no reward box is
+-- opening and no conversation is open (using a writ then offers no quest).
+local run
 
 -- Crafted writs in the backpack ready to accept: { bagId, slotIndex, uid, craft }, and how many
 -- crafted writs still have their items in the bank (turning in needs them in the backpack).
@@ -88,53 +76,35 @@ local function FinishAccepting()
     run = nil
 end
 
-local function AcceptNext()
+-- Uses the next crafted writ (WC.ItemUse calls this once the item use is free). Returns false
+-- when there's none left to try, or accepting stops.
+local function UseNextWrit(Use)
     if not run then
-        return
-    end
-    if inChatter then
-        WC.Log.Debug("Accept: waiting for the conversation to end")
-        run.resume = true
-        return
-    end
-    -- A reward box is opening (or about to): the game takes one item use at a time, so a writ used
-    -- now would offer no quest. Wait for it, up to BOX_WAIT_MAX_MS a round.
-    if WC.Rewards.Busy() and (run.boxWaitMs or 0) < BOX_WAIT_MAX_MS then
-        if not run.boxWaitMs then
-            WC.Log.Debug("Accept: waiting for reward boxes to open")
-        end
-        run.boxWaitMs = (run.boxWaitMs or 0) + BOX_WAIT_STEP_MS
-        WC.Util.Later("RolisBoxWait", BOX_WAIT_STEP_MS, AcceptNext)
-        return
+        return false
     end
     if IsUnitInCombat("player") then
         Say(WRITCRAFTER_ROLIS_COMBAT)
         run = nil
-        return
+        return false
     end
     if GetNumJournalQuests() >= MAX_JOURNAL_QUESTS then
         Say(WRITCRAFTER_ROLIS_JOURNAL_FULL)
         FinishAccepting()
-        return
+        return false
     end
     -- Crafts that already have an accepted master writ quest: the game would refuse another, so
-    -- none of their writs is tried (no waiting on refusals through a bag full of writs).
-    local active, charityHeld, charityQuests = {}, 0, {}
+    -- none of their writs is tried (no waiting on refusals through a bag full of writs). A charity
+    -- quest doesn't take a craft's place, but its own kind's (WC.Master.CharityKind).
+    local active, charityHeld = {}, 0
     for _, entry in ipairs(WC.Master.Accepted()) do
-        if entry.writ.charity then   -- charity quests don't take a craft's place, but their kind's
+        if entry.writ.charity then
             charityHeld = charityHeld + 1
-            charityQuests[entry.quest] = true
-        else
-            active[entry.writ.craft] = true
-        end
-    end
-    local kinds = WC.sv.charityKinds
-    if kinds and charityHeld > 0 then
-        for _, quest in ipairs(WC.Daily.Quests()) do
-            local kind = charityQuests[quest.quest] and kinds[DescriptionKey(quest.questIndex)]
+            local kind = WC.Master.CharityKind(entry.questIndex)
             if kind then
                 active[kind] = true
             end
+        else
+            active[entry.writ.craft] = true
         end
     end
     local candidates = Candidates(run.charityOnly)
@@ -146,8 +116,8 @@ local function AcceptNext()
         WC.Log.Debug("Accept: %d crafted writ(s) ready; quests already held: %s", #candidates,
             #crafts > 0 and table.concat(crafts, ", ") or "none")
     end
-    -- Master writs first, then charity writs: which charity kinds you already hold isn't known
-    -- (both quests have one name), so a held kind is only found by a refused offer, and that wait
+    -- Master writs first, then charity writs: a charity kind accepted by hand before WritCrafter
+    -- ever accepted one isn't known yet, so it's only found by a refused offer, and that wait
     -- shouldn't hold up the master writs. Holding two charity quests (both kinds), none is tried.
     for pass = 1, 2 do
         local charityPass = pass == 2
@@ -155,50 +125,42 @@ local function AcceptNext()
             if (candidate.charity or false) == charityPass and not (charityPass and charityHeld >= 2)
                 and not run.skipped[candidate.uid] and not run.skippedCraft[candidate.craft]
                 and not active[candidate.craft] then
-                run.waiting = { uid = candidate.uid, craft = candidate.craft, charity = candidate.charity,
-                    usedMs = GetFrameTimeMilliseconds() }
-                WC.Util.UseItem(candidate.bagId, candidate.slotIndex)
+                run.waiting = { uid = candidate.uid, craft = candidate.craft, charity = candidate.charity }
+                Use(candidate.bagId, candidate.slotIndex)
                 local uid = candidate.uid
                 zo_callLater(function() Rolis.OfferTimeout(uid) end, OFFER_TIMEOUT_MS)
-                return
+                return true
             end
         end
     end
     FinishAccepting()
+    return false
 end
 
--- No offer came for the writ just used: the game refused it (most likely you already have its
--- quest). Skip it, and its craft, for this round.
+local function AcceptNext()
+    if run then
+        WC.ItemUse.Request("accept", UseNextWrit, OFFER_TIMEOUT_MS + 1000)
+    end
+end
+
+-- No offer came for the writ just used. If a conversation or a station took the item use, it's
+-- tried again; otherwise the game refused it (most likely you already have its quest): skip it,
+-- and its craft, for this round.
 function Rolis.OfferTimeout(uid)
-    if run and run.waiting and run.waiting.uid == uid then
-        if inChatter then
-            -- A conversation opened meanwhile, so the writ couldn't be offered: not refused.
-            WC.Log.Debug("Accept: no quest offered (a conversation opened); trying again when it ends")
-            run.waiting = nil
-            run.resume = true
-            return
-        end
-        if lastChatterMs >= run.waiting.usedMs - 500 then
-            -- A conversation began and ended meanwhile (2026-12-20: a quick word with Rolis): it
-            -- took the item use, not a refusal. Try again.
-            WC.Log.Debug("Accept: no quest offered (a conversation came and went); trying again")
-            run.waiting = nil
-            AcceptNext()
-            return
-        end
-        if WC.Rewards.OpenedSince(run.waiting.usedMs - 1000) then
-            -- A reward box was opened around then and took the item use: not refused, try again.
-            WC.Log.Debug("Accept: no quest offered (a reward box was opening); trying again")
-            run.waiting = nil
-            AcceptNext()
-            return
-        end
+    if not (run and run.waiting and run.waiting.uid == uid) then
+        return
+    end
+    local craft = run.waiting.craft
+    run.waiting = nil
+    if WC.ItemUse.WasInterrupted() then
+        WC.Log.Debug("Accept: no quest offered (a conversation or a station took the item use); trying again")
+    else
         WC.Log.Debug("Accept: no quest offered within %d ms for the writ just used; skipped", OFFER_TIMEOUT_MS)
         run.skipped[uid] = true
-        run.skippedCraft[run.waiting.craft] = true
-        run.waiting = nil
-        AcceptNext()
+        run.skippedCraft[craft] = true
     end
+    WC.ItemUse.Done("accept")
+    AcceptNext()
 end
 
 -- Accepts the crafted writs in your backpack. manual: from the button or keybind (says so when
@@ -243,11 +205,11 @@ local function OnQuestAdded(_, journalIndex)
         run.accepted = run.accepted + 1
         if run.waiting.charity then
             run.charity = run.charity + 1
-            WC.sv.charityKinds = WC.sv.charityKinds or {}
-            WC.sv.charityKinds[DescriptionKey(journalIndex)] = run.waiting.craft
+            WC.Master.LearnCharityQuest(journalIndex, run.waiting.craft)
         end
         run.skippedCraft[run.waiting.craft] = true   -- one of each craft per batch
         run.waiting = nil
+        WC.ItemUse.Done("accept")
         zo_callLater(AcceptNext, NEXT_WRIT_MS)
     end
 end
@@ -383,8 +345,6 @@ local function FinishTurnIn()
 end
 
 local function OnChatterBegin(_, optionCount)
-    inChatter = true
-    lastChatterMs = GetFrameTimeMilliseconds()
     if not WC.settings.rolisTurnIn or not AtRolis() then
         return
     end
@@ -433,16 +393,10 @@ end
 
 -- The conversation closed: accept the next batch, if that's on and writs are left.
 local function OnChatterEnd()
-    inChatter = false
     if turnIn.acceptAfter then
         WC.Log.Debug("Conversation ended: accepting the next batch")
         turnIn.acceptAfter = false
         zo_callLater(function() Rolis.AcceptCrafted(false) end, 500)
-    elseif run and run.resume and not run.waiting then
-        -- Accepting was waiting for this conversation to end: carry on.
-        WC.Log.Debug("Conversation ended: carrying on accepting")
-        run.resume = false
-        zo_callLater(AcceptNext, 500)
     end
 end
 

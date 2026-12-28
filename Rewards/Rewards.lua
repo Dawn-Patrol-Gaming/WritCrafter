@@ -324,27 +324,10 @@ end
 -- Progress through a run of boxes, shown in the top-right corner: "Opening writ rewards: 3 of 12".
 local runOpened = 0
 local attempts = {}   -- [uid] = times the game didn't open it
-local lastOpenMs = -1   -- when a box was last used, to open it
 
--- Writ accepting (Writs/Rolis.lua) uses items too, and the game takes one item use at a time: a
--- sealed writ used while a box opens offers no quest (2026-12-20, after charity turn-ins). Busy:
--- a box is being opened, or one is waiting that would be opened now.
-function Rewards.Busy()
-    if opening then
-        return true
-    end
-    return WC.settings.rewardOpenBoxes and next(State().rewardBoxes) ~= nil and not IsUnitInCombat("player")
-        and GetNumBagFreeSlots(BAG_BACKPACK) >= MIN_FREE_SLOTS and GetInteractionType() == INTERACTION_NONE
-end
-
--- Whether a box was opened at or after this frame time (ms).
-function Rewards.OpenedSince(ms)
-    return lastOpenMs >= ms
-end
-
--- A box is only crossed off once it's really been opened (it's gone, or its stack is smaller):
--- the game ignores using an item at some moments (seen 2026-11-11: mid-conversation at a
--- delivery crate), and such a box is tried again a little later, a few times.
+-- A box is only crossed off once it's really been opened (it's gone, or its stack is smaller). One
+-- the game didn't open is tried again a little later, a few times; not counted as a try when a
+-- conversation or a station took the item use (WC.ItemUse.WasInterrupted).
 local function FinishOpening()
     if not opening then
         return
@@ -363,15 +346,18 @@ local function FinishOpening()
         end
     else
         runOpened = zo_max(runOpened - 1, 0)
-        attempts[uid] = (attempts[uid] or 0) + 1
-        if attempts[uid] >= MAX_ATTEMPTS then
-            State().rewardBoxes[uid] = nil   -- left for you to open
-            attempts[uid] = nil
+        if not WC.ItemUse.WasInterrupted() then
+            attempts[uid] = (attempts[uid] or 0) + 1
+            if attempts[uid] >= MAX_ATTEMPTS then
+                State().rewardBoxes[uid] = nil   -- left for you to open
+                attempts[uid] = nil
+            end
         end
         WC.Log.Debug(string.format("Reward box not opened (try %d)", attempts[uid] or MAX_ATTEMPTS))
         delay = RETRY_MS
     end
     opening = nil
+    WC.ItemUse.Done("box")
     zo_callLater(Rewards.OpenWaiting, delay)
 end
 
@@ -393,44 +379,50 @@ local function WaitingCount(slots)
     return count
 end
 
+-- Opens the next waiting box, once WC.ItemUse has nothing else in progress. Not in combat or
+-- without room in the backpack: tried again when that changes (combat ends, a bag changes).
+local function StartOpening(Use)
+    if opening or not WC.settings.rewardOpenBoxes or IsUnitInCombat("player")
+        or GetNumBagFreeSlots(BAG_BACKPACK) < MIN_FREE_SLOTS then
+        return false
+    end
+    local boxes = State().rewardBoxes
+    local slots = BackpackSlots()
+    for uid in pairs(boxes) do
+        if not slots[uid] then
+            boxes[uid] = nil   -- opened by hand, moved or gone
+        end
+    end
+    local uid = next(boxes)
+    if not uid then
+        return false
+    end
+    local slotIndex = slots[uid]
+    runOpened = runOpened + 1
+    Progress(zo_strformat(WRITCRAFTER_REWARD_PROGRESS, runOpened, runOpened - 1 + WaitingCount(slots)))
+    opening = { uid = uid, gave = {}, stack = GetSlotStackSize(BAG_BACKPACK, slotIndex) }
+    opening.untilMs = GetFrameTimeMilliseconds() + LOOT_WINDOW_MS
+    Use(BAG_BACKPACK, slotIndex)
+    zo_callLater(function()
+        if opening and opening.uid == uid and GetFrameTimeMilliseconds() >= opening.untilMs then
+            FinishOpening()
+        end
+    end, LOOT_WINDOW_MS + 100)
+    return true
+end
+
 function Rewards.OpenWaiting()
     if opening or not WC.settings.rewardOpenBoxes then
         return
     end
-    local boxes = State().rewardBoxes
-    local uid = next(boxes)
-    if not uid then
+    if not next(State().rewardBoxes) then
         if runOpened > 0 then
             Progress(zo_strformat(WRITCRAFTER_REWARD_PROGRESS_DONE, runOpened))
             runOpened = 0
         end
         return
     end
-    -- Not in combat, nor while talking to anyone or using a station, bank or merchant (the game
-    -- ignores opening a box then); tried again when that ends, or on the next bag change.
-    if IsUnitInCombat("player") or GetNumBagFreeSlots(BAG_BACKPACK) < MIN_FREE_SLOTS
-        or GetInteractionType() ~= INTERACTION_NONE then
-        return
-    end
-    local slots = BackpackSlots()
-    local slotIndex = slots[uid]
-    if not slotIndex then
-        boxes[uid] = nil   -- opened by hand, moved or gone
-        zo_callLater(Rewards.OpenWaiting, 0)
-        return
-    end
-    local waiting = WaitingCount(slots)   -- this box included
-    runOpened = runOpened + 1
-    Progress(zo_strformat(WRITCRAFTER_REWARD_PROGRESS, runOpened, runOpened - 1 + waiting))
-    opening = { uid = uid, gave = {}, stack = GetSlotStackSize(BAG_BACKPACK, slotIndex) }
-    opening.untilMs = GetFrameTimeMilliseconds() + LOOT_WINDOW_MS
-    lastOpenMs = GetFrameTimeMilliseconds()
-    WC.Util.UseItem(BAG_BACKPACK, slotIndex)
-    zo_callLater(function()
-        if opening and opening.uid == uid and GetFrameTimeMilliseconds() >= opening.untilMs then
-            FinishOpening()
-        end
-    end, LOOT_WINDOW_MS + 100)
+    WC.ItemUse.Request("box", StartOpening, LOOT_WINDOW_MS + 2000)
 end
 
 -- The game's loot window, when it opens for our box: take everything.
@@ -871,7 +863,8 @@ end
 -- items (Dolgubon's did them one at a time, which usually stopped after one or two). It runs as a
 -- job of the crafting engine, after any writ crafting at that station.
 
-local MAX_PER_BATCH = 50   -- the rest go in the next batch
+local MAX_PER_BATCH = 50      -- the rest go in the next batch
+local NO_ANSWER_MS  = 8000    -- longest a batch takes to come apart; then the engine looks again
 
 -- Which station takes an item apart: enchanting for glyphs, the gear's own craft otherwise.
 local function DeconstructCraft(bagId, slotIndex)
@@ -919,6 +912,8 @@ local function DeconstructJobs(skill)
     return { {
         id       = "rewards:deconstruct",
         source   = "rewards",
+        isWritCraft = false,
+        noAnswerMs  = NO_ANSWER_MS,
         label    = GetString(WRITCRAFTER_REWARD_DECONSTRUCT_LABEL),
         State    = function() return #DeconstructItems(skill) > 0 and "active" or "done" end,
         Progress = function() return -#DeconstructItems(skill) end,

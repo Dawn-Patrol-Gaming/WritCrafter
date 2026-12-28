@@ -307,8 +307,9 @@ function StackBag() end
 
 -- The journal ---------------------------------------------------------------------------------------------------
 
--- quest: { name, type, tasks = { { text, itemId, max, acquire } }, master = resultId, gold, vouchers, box }. A task counts
--- what's in the backpack; when all are done only the delivery is left, as in the game.
+-- quest: { name, type, tasks = { { text, itemId, max, acquire } }, master = resultId, gold, vouchers, box, description, step,
+-- charity }. A task counts what's in the backpack; when all are done only the delivery is left, as in the game. A charity
+-- writ (New Life) reads like a provisioning master writ, but is handed in at a crate or to Selvari Abello, not to Rolis.
 local function CountInBackpack(itemId) return (GetItemLinkStacks(Game.Link(itemId))) end
 function Game.UpdateTasks()
     for index, quest in pairs(Game.quests) do
@@ -330,7 +331,10 @@ function IsValidQuestIndex(index) return Game.quests[index] ~= nil end
 function GetNumJournalQuests() local count = 0 for _ in pairs(Game.quests) do count = count + 1 end return count end
 function GetJournalQuestType(index) return Game.quests[index] and Game.quests[index].type end
 function GetJournalQuestName(index) return Game.quests[index] and Game.quests[index].name or "" end
-function GetJournalQuestInfo(index) return GetJournalQuestName(index), "" end
+function GetJournalQuestInfo(index)
+    local quest = Game.quests[index] or {}
+    return GetJournalQuestName(index), quest.description or "", quest.step or ""
+end
 function GetJournalQuestNumSteps() return 1 end
 function GetJournalQuestNumConditions(index) return Game.quests[index].isReady and 1 or #Game.quests[index].tasks end
 function GetJournalQuestConditionInfo(index, _, i)
@@ -392,7 +396,8 @@ local function ShowPage()
         options[#options + 1] = { text = "<Examine the " .. quest.name .. ".>", type = CHATTER_START_NEW_QUEST_BESTOWAL, quest = quest }
     end
     for index, quest in pairs(Game.quests) do
-        if quest.isReady and quest.type == QUEST_TYPE_CRAFTING and (quest.master ~= nil) == (unit.name == "Rolis Hlaalu") and not unit.offers then
+        local forRolis = quest.master ~= nil and not quest.charity
+        if quest.isReady and quest.type == QUEST_TYPE_CRAFTING and forRolis == (unit.name == "Rolis Hlaalu") and not unit.offers then
             options[#options + 1] = { text = "Finish " .. quest.name, type = CHATTER_START_COMPLETE_QUEST, finish = index }
         end
     end
@@ -468,7 +473,8 @@ function EndLooting() end
 
 -- The provisioning station --------------------------------------------------------------------------------------------
 
--- recipes: { result, count, ingredients = { itemId, ... }, isKnown }
+-- recipes: { result, count, ingredients = { itemId, ... }, isKnown, station }. A furnishing plan names the station it's made
+-- at (woodworking, ...); it's crafted there with the same provisioning call.
 local isCrafting = false
 local station = 0
 function GetCraftingInteractionType() return station end
@@ -491,7 +497,7 @@ function GetNumRecipeLists() return 1 end
 function GetRecipeListInfo() return "", #Game.recipes end
 function GetRecipeInfo(_, i)
     local recipe = Game.recipes[i]
-    return recipe.isKnown, "", #recipe.ingredients, 0, 0, 0, CRAFTING_TYPE_PROVISIONING
+    return recipe.isKnown, "", #recipe.ingredients, 0, 0, 0, recipe.station or CRAFTING_TYPE_PROVISIONING
 end
 function GetRecipeInfoFromItemId(itemId)
     for i, recipe in ipairs(Game.recipes) do if recipe.result == itemId then return CRAFTING_TYPE_PROVISIONING, 1, i end end
@@ -611,7 +617,7 @@ function Game.Login(settings)
     WC.ExclusionsWindow = { OnPolicyChanged = function() end, Open = function() end }
     WC.Markers = { RefreshSoon = function() end, Refresh = function() end }
     Game.badge = badge
-    for _, name in ipairs({ "SavedVars", "Log", "Inventory", "Price", "Rules", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
+    for _, name in ipairs({ "SavedVars", "Log", "ItemUse", "Inventory", "Price", "Rules", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
         "Bank", "Rolis", "Dialogs", "Rewards" }) do WC[name].Init() end
     for name, value in pairs(settings or {}) do WC.settings[name] = value end
     return WC

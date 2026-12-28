@@ -8,6 +8,7 @@ local function OnAddOnLoaded(_, addonName)
 
     WC.SavedVars.Init()
     WC.Log.Init()
+    WC.ItemUse.Init()
     WC.Inventory.Init()
     WC.Price.Init()
     WC.Rules.Init()

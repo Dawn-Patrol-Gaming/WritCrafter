@@ -248,6 +248,28 @@ Passes("MW2") Passes("MW3") Passes("AX5")
 
 NoMistakes("Rolis")
 
+-- Reward boxes and writ accepting both use items, one at a time (WC.ItemUse), and neither works during a conversation.
+print("  boxes, writs and conversations at the same time")
+WC = Login()
+Game.Put(BAG_BACKPACK, STEW, 8)
+Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+Game.FinishQuest(Game.AddQuest(DailyWrit({ BOX, BOX })))
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(20)
+Check("two reward boxes opened and a writ accepted, all at once", (GetItemLinkStacks(Game.Link(BOX))) .. " " .. GetJournalQuestName(1),
+    "0 A Masterful Feast")
+Game.FinishQuest(1)
+Game.Put(BAG_BACKPACK, STEW, 8)
+Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+Game.Talk(CRATE)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(6)
+Check("while talking to someone, accepting waits", GetNumJournalQuests(), 0)
+Game.Leave()
+Game.Wait(6)
+Check("  and carries on once the conversation ends", GetJournalQuestName(1), "A Masterful Feast")
+NoMistakes("boxes, writs and conversations")
+
 -- Levelling skills with writs ----------------------------------------------------------------------------------------------------
 
 print("\nSkills from daily writs")
@@ -324,6 +346,82 @@ WC = Login({ rolisStopOnSkill = false })
 Check("setting off: doesn't stop", TwoMasters({ { 1, 4, 0 } }), 0)
 Game.skillRank = nil
 NoMistakes("skills at Rolis")
+
+-- New Life charity writs -------------------------------------------------------------------------------------------------------
+-- A Deep Winter writ asks for a furnishing made from a plan at its own station (here a woodworking bowl) and is handed in at a
+-- delivery crate; an Imperial one can ask for a dish and goes to Selvari Abello. Both quests are called "A Charitable Contribution".
+
+print("\nCharity writs")
+local BOWL, WOOD, DEEP_WINTER, IMPERIAL = 117943, 51, 52, 53   -- 117943: Rough Bowl, Common, which asks for 3
+Game.items[BOWL] = { name = "Rough Bowl, Common", type = ITEMTYPE_FURNISHING }
+Game.items[WOOD] = { name = "Rough Wood", type = ITEMTYPE_INGREDIENT }
+Game.items[DEEP_WINTER] = { name = "Deep Winter Charity Writ", type = ITEMTYPE_MASTER_WRIT, icon = "/esoui/art/icons/newlife_writ.dds",
+    gives = { name = "A Charitable Contribution", type = QUEST_TYPE_CRAFTING, master = BOWL, charity = true, description = "Deep Winter",
+        step = "Deliver the goods to any writ turn-in site.", tasks = { { text = "Craft Rough Bowl", itemId = BOWL, max = 3 } } } }
+Game.items[IMPERIAL] = { name = "Imperial Charity Writ", type = ITEMTYPE_MASTER_WRIT, icon = "/esoui/art/icons/newlife_imperial.dds",
+    gives = { name = "A Charitable Contribution", type = QUEST_TYPE_CRAFTING, master = BREAD, charity = true, description = "Imperial",
+        step = "Deliver the goods to Selvari Abello.", tasks = { { text = "Craft Bread", itemId = BREAD, max = 12 } } } }
+local SELVARI = { name = "Selvari Abello" }
+local function CharityLogin(settings)
+    local WC = Login(settings)
+    Game.recipes[#Game.recipes + 1] = { result = BOWL, count = 1, ingredients = { WOOD }, isKnown = true, station = CRAFTING_TYPE_WOODWORKING }
+    Game.Put(BAG_VIRTUAL, WOOD, 100)
+    return WC
+end
+
+WC = CharityLogin()
+local charitySlot = Game.Put(BAG_BACKPACK, DEEP_WINTER, 1, BOWL)
+Game.bags[BAG_BACKPACK][charitySlot].count = 2
+Game.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, charitySlot, false, 0, 0, 1)
+local charity = WC.Master.Parse(Game.Link(DEEP_WINTER, BOWL))
+Check("a sealed charity writ reads as a woodworking writ for 3 bowls", charity and string.format("%s %s %s", tostring(charity.craft),
+    tostring(charity.required), tostring(charity.charity)), CRAFTING_TYPE_WOODWORKING .. " 3 true")
+WC.Queue.Add(WC.Util.UniqueId(BAG_BACKPACK, charitySlot), Game.Link(DEEP_WINTER, BOWL))
+Game.OpenStation(CRAFTING_TYPE_WOODWORKING)
+Game.Wait(10)
+Game.CloseStation()
+Game.Wait(2)
+Check("crafted at the woodworking station, 3 bowls for each of the 2 writs", (GetItemLinkStacks(Game.Link(BOWL))), 6)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(4)
+Check("one is accepted, and it says where it's handed in", GetJournalQuestName(1) .. " " .. tostring(Said("Hand them in at a writ delivery crate")),
+    "A Charitable Contribution true")
+Game.Talk(ROLIS)
+Game.Wait(4)
+Game.Leave()
+Game.Wait(4)
+Check("Rolis doesn't take it", GetJournalQuestName(1), "A Charitable Contribution")
+Game.Talk(CRATE)
+Game.Wait(4)
+Check("the crate does", GetNumJournalQuests(), 0)
+Game.Leave()
+Game.Wait(6)
+Check("then the next one is accepted", GetJournalQuestName(1) .. " " .. GetSlotStackSize(BAG_BACKPACK, charitySlot), "A Charitable Contribution 0")
+NoMistakes("charity writs")
+
+print("  a charity writ that asks for a dish")
+WC = CharityLogin()
+Game.Put(BAG_BACKPACK, BREAD, 12)
+Game.Put(BAG_BACKPACK, IMPERIAL, 1, BREAD)
+Game.Put(BAG_BACKPACK, STEW, 8)
+Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+WC.Rolis.AcceptCrafted(false, true)   -- as after a charity turn-in: charity writs only
+Game.Wait(6)
+Check("the dish charity writ is accepted on its own", GetNumJournalQuests(), 1)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(6)
+Check("holding it doesn't stop a provisioning master writ from being accepted", GetNumJournalQuests(), 2)
+Game.Talk(ROLIS)
+Game.Wait(6)
+Game.Leave()
+Game.Wait(6)
+Check("Rolis takes the master writ, not the charity writ", GetJournalQuestName(1) .. "|" .. GetJournalQuestName(2), "A Charitable Contribution|")
+Game.Talk(SELVARI)
+Game.Wait(4)
+Game.Leave()
+Game.Wait(4)
+Check("Selvari Abello takes the charity writ", GetNumJournalQuests(), 0)
+NoMistakes("a charity writ for a dish")
 
 -- Without ESO Plus, low skill, unknown recipe --------------------------------------------------------------------------------
 

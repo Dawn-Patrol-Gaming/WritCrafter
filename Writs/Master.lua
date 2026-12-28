@@ -130,6 +130,27 @@ local function LearnCharityCount(itemId, required)
     end
 end
 
+-- Accepted charity quests. Both kinds are called "A Charitable Contribution", and one may ask for a
+-- dish, just like a provisioning master writ, so neither the name nor the item tells them apart.
+-- A quest's description does: it's the same for every quest of one kind. When WritCrafter accepts
+-- a sealed charity writ it remembers that description with the writ's kind (charityKinds, account-
+-- wide), and from then on every quest with that description is a charity quest of that kind.
+function Master.QuestDescription(questIndex)
+    local _, description = GetJournalQuestInfo(questIndex)
+    return description or ""
+end
+
+-- The charity kind of an accepted quest ("charity:<sealed writ name>"), or nil.
+function Master.CharityKind(questIndex)
+    local kinds = WC.sv.charityKinds
+    return kinds and kinds[Master.QuestDescription(questIndex)]
+end
+
+function Master.LearnCharityQuest(questIndex, kind)
+    WC.sv.charityKinds = WC.sv.charityKinds or {}
+    WC.sv.charityKinds[Master.QuestDescription(questIndex)] = kind
+end
+
 local function Charity(link)
     local f = { ZO_LinkHandler_ParseLink(link) }
     local itemId, listIndex, recipeIndex
@@ -267,7 +288,7 @@ end
 
 Master.FromInfo = FromInfo
 
--- Accepted master writ quests in the journal: { quest, writ, condition }, where condition is the
+-- Accepted master writ quests in the journal: { quest, questIndex, writ, condition }, where condition is the
 -- craft task while it's still to do (as in WC.Daily.Conditions) and nil once the quest has moved
 -- on to delivery. That task leaves the journal when it's done, so each writ's details are
 -- remembered per character (by quest name: only one master writ of each kind can be accepted)
@@ -316,7 +337,9 @@ function Master.Accepted()
         local record = saved[quest]
         local writ = condition and condition.writ or (record and FromInfo(record.info, record.required))
         if writ then
-            list[#list + 1] = { quest = quest, writ = writ, condition = condition }
+            -- FromInfo can only tell a charity quest by a furnishing; the description knows it.
+            writ.charity = writ.charity or Master.CharityKind(questIndex) ~= nil or nil
+            list[#list + 1] = { quest = quest, questIndex = questIndex, writ = writ, condition = condition }
         end
     end
     if added then

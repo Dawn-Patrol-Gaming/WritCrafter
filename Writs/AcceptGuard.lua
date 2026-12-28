@@ -79,7 +79,7 @@ local function OnSecureCall(funcName, bagId, slotIndex)
         return
     end
     used = nil
-    if not WC.Util.IsAutomatedUse() and GetItemType(bagId, slotIndex) == ITEMTYPE_MASTER_WRIT then
+    if not WC.ItemUse.IsAutomated() and GetItemType(bagId, slotIndex) == ITEMTYPE_MASTER_WRIT then
         used = { bagId = bagId, slotIndex = slotIndex, ms = GetFrameTimeMilliseconds(), how = "add-on",
             link = GetItemLink(bagId, slotIndex) }
     end
@@ -97,6 +97,7 @@ local function OnQuestOffered()
         zo_callLater(function()
             AcceptOfferedQuest()
             ResetChatter()
+            WC.ItemUse.Done("acceptAnyway")
         end, FORCE_ACCEPT_MS)
         return
     end
@@ -113,16 +114,20 @@ local function OnQuestOffered()
 end
 
 -- Finds the same writ again by its link (turning the offer away leaves the item where it was)
--- and uses it again, this time letting the offer through and taking it for you.
+-- and uses it again, this time letting the offer through and taking it for you. If the game
+-- offers nothing (it refused the writ), WC.ItemUse's own time limit frees the item use.
 local function AcceptAnyway(data)
-    for slotIndex in WC.Inventory.Slots(BAG_BACKPACK) do
-        if GetItemType(BAG_BACKPACK, slotIndex) == ITEMTYPE_MASTER_WRIT
-            and GetItemLink(BAG_BACKPACK, slotIndex) == data.link then
-            skipNext, forceAccept = true, true
-            WC.Util.UseItem(BAG_BACKPACK, slotIndex)
-            return
+    WC.ItemUse.Request("acceptAnyway", function(Use)
+        for slotIndex in WC.Inventory.Slots(BAG_BACKPACK) do
+            if GetItemType(BAG_BACKPACK, slotIndex) == ITEMTYPE_MASTER_WRIT
+                and GetItemLink(BAG_BACKPACK, slotIndex) == data.link then
+                skipNext, forceAccept = true, true
+                Use(BAG_BACKPACK, slotIndex)
+                return true
+            end
         end
-    end
+        return false
+    end, USE_MS)
 end
 
 local DIALOG_NAME = "WRITCRAFTER_ACCEPT_BLOCKED"
