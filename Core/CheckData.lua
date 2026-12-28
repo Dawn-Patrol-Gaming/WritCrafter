@@ -105,7 +105,7 @@ local function CheckAlchemy()
         confirmed[o.itemId] = {}
     end
     -- Partly hidden too: with one trait of a shared effect undiscovered, the game shows only the
-    -- effects it can (2026-12-19: 7 false problems after crafting discovered a few traits).
+    -- effects it can, so those reagents aren't reported as wrong.
     local function Hidden(r)
         if not r.unknown or #r.expected == 0 or #r.actual >= #r.expected then
             return false

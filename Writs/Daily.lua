@@ -44,7 +44,7 @@ local generation = 0
 local journalListeners = {}
 
 -- Quests are known by name everywhere (saved details, badges, writ boards). Two can share one
--- (2026-12-20: a Deep Winter and an Imperial Charity Writ are both "A Charitable Contribution"),
+-- (a Deep Winter and an Imperial Charity Writ are both "A Charitable Contribution"),
 -- so a shared name gets a short tag from the quest's own description, which stays the same while
 -- it's in the journal (its index as a last resort, if even that's the same).
 local function QuestNames()

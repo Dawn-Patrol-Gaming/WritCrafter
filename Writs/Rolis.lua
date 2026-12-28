@@ -28,8 +28,7 @@ local run
 -- Crafted writs in the backpack ready to accept: { bagId, slotIndex, uid, craft }, and how many
 -- crafted writs still have their items in the bank (turning in needs them in the backpack).
 -- charityOnly: just New Life charity writs (after a charity turn-in). A charity writ's "craft"
--- here is its kind, by the sealed writ's name (Deep Winter, Imperial; each request has its own
--- item ID), since the game allows one quest of each kind, whatever it asks for.
+-- here is its kind (WC.Master.CharityKindOf).
 local function Candidates(charityOnly)
     local list, banked = {}, 0
     for slotIndex in WC.Inventory.Slots(BAG_BACKPACK) do
@@ -43,7 +42,7 @@ local function Candidates(charityOnly)
                 -- One writ's worth is enough: a stack of identical writs is accepted one at a time.
                 if status.inBackpack >= status.required / (status.writs or 1) then
                     list[#list + 1] = { bagId = BAG_BACKPACK, slotIndex = slotIndex, uid = uid,
-                        craft = writ.charity and ("charity:" .. GetItemLinkName(link)) or writ.craft,
+                        craft = writ.charity and WC.Master.CharityKindOf(link) or writ.craft,
                         charity = writ.charity }
                 else
                     banked = banked + 1
@@ -167,9 +166,9 @@ end
 -- there's nothing to do); otherwise the next batch after a turn-in.
 function Rolis.AcceptCrafted(manual, charityOnly)
     if run then
-        -- Already accepting: widen that run instead of dropping this request (2026-12-20: a
-        -- Rolis round's accept was dropped while a crate's charity-only run went on, so its
-        -- master writs were never accepted). One started by hand also says what it did.
+        -- Already accepting: widen that run instead of dropping this request (a charity-only run
+        -- after a crate must not swallow a Rolis round's master writs). One started by hand also
+        -- says what it did.
         if run.charityOnly and not charityOnly then
             run.charityOnly = false
             WC.Log.Debug("Accept: already running; now for master writs too")
@@ -223,6 +222,7 @@ local function AtRolis()
     local name = zo_strformat("<<1>>", GetUnitName("interact"))
     return name ~= "" and name == GetString(WRITCRAFTER_ROLIS_NAME)
 end
+Rolis.AtRolis = AtRolis
 
 -- Your accepted master writ quests, by journal index, and whether any is ready to hand in. By
 -- index, not name: two can share a name ("A Masterful Weapon": blacksmithing and woodworking),
@@ -249,81 +249,19 @@ local TURN_IN_OPTIONS = {
     [CHATTER_START_COMPLETE_QUEST] = true,                         -- "<Finish the job.>"
 }
 
--- Skill levelling: writ turn-ins give experience to the skills on your bar. When one reaches rank
--- 4, its last (a base skill that can now morph, or a morph at its highest), the turn-ins stop, so
--- you can morph it or slot another before handing in the rest. Only the rank decides: the event's
--- maxRank and GetAbilityProgressionXPInfo's "at morph" flag were tried first (2026-12-19) and
--- stopped on every rank-up. morph is 0 for the base skill, 1 or 2 for a morph.
---   Daily writs give that experience too. There, nothing needs stopping (each crate is its own
--- conversation), so it's only announced; the setting is dailySkillNotice (asked 2026-12-27).
-local SKILL_LAST_RANK = 4
-local maxedSkill   -- { name, rank, canMorph }: reached since this conversation's turn-ins began
-
--- The large banner with its sound, for a skill that reached its last rank.
-local function SkillBanner(canMorph, detail)
-    WC.Notices.Banner(GetString(canMorph and WRITCRAFTER_BANNER_SKILL_MORPH or WRITCRAFTER_BANNER_SKILL_MAX), detail)
-    if WC.settings.craftNotice then
-        PlaySound(SOUNDS.ABILITY_MORPH_AVAILABLE or SOUNDS.GENERAL_ALERT_ERROR)
-    end
-end
-
--- Rank-ups and the turned-in quest are separate events, in no promised order, and one turn-in can
--- bring several skills to rank 4: they're collected for a moment, then named together, if a daily
--- writ was turned in around then.
-local SKILL_SETTLE_MS = 500
-local DAILY_SKILL_MS  = 3000   -- a daily writ this long before the rank-up is what brought it
-local reached = {}             -- skills at rank 4 not looked at yet
-
-local function AnnounceDailySkills()
-    local skills = reached
-    reached = {}
-    if not WC.Dialogs.DailyTurnedInSince(GetFrameTimeMilliseconds() - DAILY_SKILL_MS - SKILL_SETTLE_MS) then
-        return
-    end
-    maxedSkill = nil   -- not from Rolis: a round with him isn't stopped for it
-    if not WC.settings.dailySkillNotice then
-        return
-    end
-    local lines, canMorph = {}, false
-    for _, skill in ipairs(skills) do
-        canMorph = canMorph or skill.canMorph
-        lines[#lines + 1] = zo_strformat(skill.canMorph and WRITCRAFTER_DAILY_SKILL_MORPH or WRITCRAFTER_DAILY_SKILL_MAX,
-            skill.name, skill.rank)
-        WC.Log.Say(lines[#lines])
-    end
-    SkillBanner(canMorph, table.concat(lines, "\n"))
-end
-
-local function OnAbilityRankUpdate(_, progressionIndex, rank, maxRank, morph)
-    local name = zo_strformat("<<1>>", GetAbilityProgressionAbilityInfo(progressionIndex, morph, rank))
-    WC.Log.Debug("Skill rank up: %s, rank %s (maxRank %s, morph %s)", name, tostring(rank),
-        tostring(maxRank), tostring(morph))
-    if (rank or 0) < SKILL_LAST_RANK then
-        return
-    end
-    local skill = { name = name, rank = rank, canMorph = morph == 0 }
-    if WC.settings.rolisStopOnSkill then
-        maxedSkill = skill
-    end
-    if not AtRolis() then
-        reached[#reached + 1] = skill
-        WC.Util.Later("DailySkills", SKILL_SETTLE_MS, AnnounceDailySkills)
-    end
-end
-
--- Stops this conversation's turn-ins for a maxed skill: what's handed in so far is reported, and
--- the conversation is ended so the skills window can be used. Accepted writs not handed in stay
--- in the journal for the next talk with Rolis.
+-- Stops this conversation's turn-ins for a skill at rank 4 (WC.Skills): what's handed in so far is
+-- reported, and the conversation is ended so the skills window can be used. Accepted writs not
+-- handed in stay in the journal for the next talk with Rolis.
 local function StopForSkill()
+    local skill = WC.Skills.Maxed()
     if turnIn.count > 0 then
         Say(WRITCRAFTER_ROLIS_TURNED_IN, turnIn.count)
     end
-    Say(maxedSkill.canMorph and WRITCRAFTER_ROLIS_SKILL_MORPH or WRITCRAFTER_ROLIS_SKILL_MAX,
-        maxedSkill.name, maxedSkill.rank)
+    Say(skill.canMorph and WRITCRAFTER_ROLIS_SKILL_MORPH or WRITCRAFTER_ROLIS_SKILL_MAX, skill.name, skill.rank)
     -- And in the middle of the screen, with a sound, so it isn't missed in chat.
-    SkillBanner(maxedSkill.canMorph, zo_strformat(maxedSkill.canMorph and WRITCRAFTER_BANNER_SKILL_MORPH_DETAIL
-        or WRITCRAFTER_BANNER_SKILL_MAX_DETAIL, maxedSkill.name))
-    maxedSkill = nil
+    WC.Skills.Banner(skill.canMorph, zo_strformat(skill.canMorph and WRITCRAFTER_BANNER_SKILL_MORPH_DETAIL
+        or WRITCRAFTER_BANNER_SKILL_MAX_DETAIL, skill.name))
+    WC.Skills.StartRound()
     turnIn.count = 0
     -- The next batch is still accepted (accepting gives no experience), so after changing your
     -- skills, talking to Rolis carries straight on.
@@ -352,8 +290,8 @@ local function OnChatterBegin(_, optionCount)
         turnIn.count = 0
     end
     if turnIn.count == 0 then
-        maxedSkill = nil   -- a fresh round of turn-ins: only what it ranks up counts
-    elseif maxedSkill then
+        WC.Skills.StartRound()
+    elseif WC.Skills.Maxed() then
         StopForSkill()
         return
     end
@@ -379,7 +317,7 @@ local function OnQuestCompleteDialog(_, journalIndex)
     end
     -- Checked here too: the experience from the last turn-in can arrive after the next one was
     -- picked, and this is the last moment before it's handed in.
-    if maxedSkill and turnIn.count > 0 then
+    if WC.Skills.Maxed() and turnIn.count > 0 then
         StopForSkill()
         return
     end
@@ -407,5 +345,4 @@ function Rolis.Init()
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_BEGIN, OnChatterBegin)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_COMPLETE_DIALOG, OnQuestCompleteDialog)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_END, OnChatterEnd)
-    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_ABILITY_PROGRESSION_RANK_UPDATE, OnAbilityRankUpdate)
 end

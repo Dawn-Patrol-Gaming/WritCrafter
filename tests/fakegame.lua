@@ -618,7 +618,7 @@ function Game.Login(settings)
     WC.Markers = { RefreshSoon = function() end, Refresh = function() end }
     Game.badge = badge
     for _, name in ipairs({ "SavedVars", "Log", "ItemUse", "Inventory", "Price", "Rules", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
-        "Bank", "Rolis", "Dialogs", "Rewards" }) do WC[name].Init() end
+        "Bank", "Rolis", "Skills", "Dialogs", "Rewards" }) do WC[name].Init() end
     for name, value in pairs(settings or {}) do WC.settings[name] = value end
     return WC
 end

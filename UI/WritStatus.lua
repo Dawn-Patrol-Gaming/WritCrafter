@@ -160,7 +160,7 @@ function Status.Init()
         -- First time: just above the health, magicka and stamina bars, where it's seen and easy
         -- to grab (at the top of the screen it ends up under other UI). Once the UI has settled
         -- that spot is pinned to the screen: left attached to the health bar, dragging it
-        -- wouldn't move it up or down (seen 2026-11-11).
+        -- wouldn't move it up or down.
         window:SetAnchor(BOTTOM, ZO_PlayerAttributeHealth, TOP, 0, -22)
         local placeName = WC.name .. "WritStatusPlace"
         EVENT_MANAGER:RegisterForEvent(placeName, EVENT_PLAYER_ACTIVATED, function()

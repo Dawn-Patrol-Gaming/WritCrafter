@@ -93,7 +93,7 @@ local function LinkFields(link, kind)
     }, tonumber(f[24]) or 0
 end
 
--- New Life charity writs (Deep Winter, Imperial; 2026-12-20) have icons of their own. Each asks for
+-- New Life charity writs (Deep Winter, Imperial) have icons of their own. Each asks for
 -- one furnishing or dish, made from a plan or recipe, at that plan's station with the provisioning
 -- call (as their accepted quests show). The item is looked for in the writ fields, the first one
 -- that's something a recipe makes; the Debug line shows the link for checking. Anything else
@@ -104,9 +104,9 @@ Master.CHARITY_REQUIRED = 12
 -- differ: Deep Winter items are 12, some Imperial ones fewer. Known counts by item, then what
 -- accepted quests have shown (charityCounts, account-wide, learned in FromInfo), else 12.
 local CHARITY_COUNTS = {
-    [117943] = 3,   -- Rough Bowl, Common (seen 2026-12-20)
+    [117943] = 3,   -- Rough Bowl, Common (seen in the game)
     [117963] = 3,   -- Rough Bedroll, Basic (UESP)
-    [120410] = 3,   -- Rough Cup, Empty (learned from an accepted quest, 2026-12-20)
+    [120410] = 3,   -- Rough Cup, Empty (from an accepted quest)
     [118048] = 1,   -- Common Table, Slanted (UESP)
 }
 
@@ -144,6 +144,12 @@ end
 function Master.CharityKind(questIndex)
     local kinds = WC.sv.charityKinds
     return kinds and kinds[Master.QuestDescription(questIndex)]
+end
+
+-- A sealed charity writ's kind: its name (Deep Winter, Imperial), since every request has its own
+-- item ID and the game allows one quest of each kind, whatever it asks for.
+function Master.CharityKindOf(link)
+    return "charity:" .. GetItemLinkName(link)
 end
 
 function Master.LearnCharityQuest(questIndex, kind)
@@ -265,7 +271,7 @@ local function FromInfo(info, required)
         quality = info.quality, setId = info.setId, trait = info.trait, style = info.style,
         effects = { zo_floor(packed / 65536) % 64, zo_floor(packed / 256) % 64, packed % 64 },
     }
-    -- New Life charity writs (2026-12-20) come through as provisioning writs, some naming a
+    -- New Life charity writs come through as provisioning writs, some naming a
     -- furnishing. Its plan is crafted with the same provisioning call, but at the plan's own
     -- station (woodworking, blacksmithing, clothing...), so the writ belongs to that station.
     local craft, charity = info.craft, nil

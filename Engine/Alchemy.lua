@@ -38,7 +38,7 @@ local function CraftAlchemy(writ, status)
         r1Bag, r1Slot, r2Bag, r2Slot, r3Bag, r3Slot)
     -- The game only predicts effects from traits you've discovered, so with an undiscovered one
     -- its prediction leaves effects out, or with several it predicts no potion at all (empty
-    -- link; 2026-12-19, a Cowardice Poison IX whose three reagents all had undiscovered traits).
+    -- link, e.g. a poison whose three reagents all have undiscovered traits).
     -- Then the reagent table (checked against the game by /wc checkdata) is trusted for one
     -- batch, as the game itself allows: crafting it discovers the traits, and the next batch is
     -- checked as usual. A known result that doesn't match is still refused.

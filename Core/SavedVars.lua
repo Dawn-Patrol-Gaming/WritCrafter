@@ -113,7 +113,7 @@ local function PruneKeys(target, defaults)
 end
 
 local function PruneRemoved(target)
-    -- 2026-11-09: "Take writ items out of storage" was split by writ type. Someone who had it
+    -- "Take writ items out of storage" was split by writ type. Someone who had it
     -- off keeps master writs off too (dailies start off anyway).
     if target.bankWithdraw == false and target.bankWithdrawMaster == nil then
         target.bankWithdrawMaster = false

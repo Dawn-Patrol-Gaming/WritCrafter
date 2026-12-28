@@ -288,7 +288,7 @@ local function AllProgress(jobs)
 end
 
 -- Whether a job other than this one moved on since then: more progress, or finished and gone (an
--- accepted writ's task leaves the journal once done, and its job with it; 2026-12-20, an accepted
+-- accepted writ's task leaves the journal once done, and its job with it, e.g. an accepted
 -- charity writ and a queued one asking for the same furnishing). A job with nothing to count
 -- reports math.huge, and counts only if it had something to count before. Returns that job's id.
 local function OtherAdvanced(jobs, before, exceptId)
@@ -347,9 +347,9 @@ function Step()
             elseif waiting and waiting.id == id and job.Progress() <= waiting.progress
                 and OtherAdvanced(jobs, waiting.others, id) then
                 -- No progress on this writ, but on another: two writs asking for the same item,
-                -- and the items were set aside for the other (2026-12-19, two alchemy writs for
+                -- and the items were set aside for the other (e.g. two alchemy writs for
                 -- one potion). The craft worked; carry on, and the next one goes to this writ.
-                -- That writ counts as crafted for in "Done: N" (2026-12-20: two knife writs said 1).
+                -- That writ counts as crafted for in "Done: N" too.
                 local other = OtherAdvanced(jobs, waiting.others, id)
                 worked[other] = worked[other] or JobById(jobs, other) or {}   -- (gone already: a writ craft)
                 waiting = nil

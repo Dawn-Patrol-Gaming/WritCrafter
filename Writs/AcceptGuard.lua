@@ -15,6 +15,10 @@ local WC = WritCrafter
 -- calls ClearCursor, then UseItem, all in one go. So the item IsItemUsable was last asked about,
 -- in the same frame as a ClearCursor, is the one being used. Add-ons that use writs go through
 -- CallSecureProtected, which is watched directly.
+--
+-- Knowing which writ an offer comes from also tells charity quests apart: when the quest of a
+-- sealed charity writ is accepted, its description is learned (WC.Master.CharityKind), whether the
+-- guard's check is on or not.
 local Guard = {}
 WC.AcceptGuard = Guard
 
@@ -30,6 +34,8 @@ local used         -- { bagId, slotIndex, link, ms, how }: a writ just used, by 
 local inChatter     -- true while talking to an NPC: its quest offers are never a writ's
 local skipNext      -- true: the next AcceptOfferedQuest (from "Accept Anyway") is let through
 local forceAccept   -- true: accept the next quest offer ourselves, without the player clicking
+local forceLink     -- the writ "Accept Anyway" uses again
+local offeredFrom   -- the sealed writ (link) the quest on offer comes from, until it's accepted
 
 local function Debug(fmt, ...)
     if WC.settings.logLevel >= WC.Log.LEVEL_DEBUG then
@@ -61,7 +67,7 @@ end
 -- ClearCursor is called at other times too: if a writ happened to be asked about in the same
 -- frame, that leaves a `used` that no quest offer follows, and it expires.
 local function OnClearCursor()
-    if not (WC.settings.acceptGuard and askedBag and askedMs == GetFrameTimeMilliseconds()) then
+    if not (askedBag and askedMs == GetFrameTimeMilliseconds()) then
         return
     end
     local bagId, slotIndex = askedBag, askedSlot
@@ -94,6 +100,7 @@ local function OnQuestOffered()
     used = nil
     if forceAccept then
         forceAccept = false
+        offeredFrom = forceLink
         zo_callLater(function()
             AcceptOfferedQuest()
             ResetChatter()
@@ -101,7 +108,8 @@ local function OnQuestOffered()
         end, FORCE_ACCEPT_MS)
         return
     end
-    if not WC.settings.acceptGuard or not writ then
+    offeredFrom = nil
+    if not writ then
         return
     end
     local age = GetFrameTimeMilliseconds() - writ.ms
@@ -110,7 +118,21 @@ local function OnQuestOffered()
             age, writ.how, tostring(inChatter == true))
         return
     end
-    Check(writ.bagId, writ.slotIndex, "used (" .. writ.how .. ")")
+    offeredFrom = writ.link
+    if WC.settings.acceptGuard then
+        Check(writ.bagId, writ.slotIndex, "used (" .. writ.how .. ")")
+    end
+end
+
+-- The offered quest was accepted. When it came from a sealed charity writ, its description is
+-- learned (WC.Master.CharityKind), so a charity quest you accepted yourself is known as one too.
+local function OnQuestAdded(_, journalIndex)
+    local link = offeredFrom
+    offeredFrom = nil
+    local writ = link and WC.Master.Parse(link)
+    if writ and writ.charity then
+        WC.Master.LearnCharityQuest(journalIndex, WC.Master.CharityKindOf(link))
+    end
 end
 
 -- Finds the same writ again by its link (turning the offer away leaves the item where it was)
@@ -121,7 +143,7 @@ local function AcceptAnyway(data)
         for slotIndex in WC.Inventory.Slots(BAG_BACKPACK) do
             if GetItemType(BAG_BACKPACK, slotIndex) == ITEMTYPE_MASTER_WRIT
                 and GetItemLink(BAG_BACKPACK, slotIndex) == data.link then
-                skipNext, forceAccept = true, true
+                skipNext, forceAccept, forceLink = true, true, data.link
                 Use(BAG_BACKPACK, slotIndex)
                 return true
             end
@@ -159,6 +181,7 @@ function Guard.Init()
     ZO_PreHook("AcceptOfferedQuest", CheckAccept)
     local namespace = WC.name .. "AcceptGuard"
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_OFFERED, OnQuestOffered)
+    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_ADDED, OnQuestAdded)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_BEGIN, function() inChatter = true end)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CHATTER_END, function() inChatter = false end)
     ESO_Dialogs[DIALOG_NAME] = {

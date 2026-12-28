@@ -35,9 +35,14 @@ Writs/Daily.lua
 Writs/DailyItems.lua
 Writs/Bank.lua
 Writs/Rolis.lua
+Writs/Skills.lua
 Writs/AcceptGuard.lua
 Writs/Dialogs.lua
 Rewards/Rewards.lua
+Rewards/Boxes.lua
+Rewards/Pay.lua
+Rewards/Storage.lua
+Rewards/Deconstruct.lua
 Solver/Alchemy.lua
 Rules/Evaluate.lua
 Core/Reservations.lua

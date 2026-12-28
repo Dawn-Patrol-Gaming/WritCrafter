@@ -111,7 +111,7 @@ and which are not pruned key by key.
 | `dailyAccept` | `{ [craft] = true }` for all 7 | Accept that craft's daily writ at writ boards |
 | `dailyTurnIn` | `{ [craft] = true }` for all 7 | Turn that craft's daily writ in at delivery crates |
 
-### Writ rewards (`Rewards/Rewards.lua`)
+### Writ rewards (`Rewards/`)
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -229,7 +229,7 @@ or alchemy solvent), `craft`, `quality`, `templateId`, `setId`, `trait`, `style`
 | `writReady` | `UI/WritStatus.lua` | `[quest name] = true` | The writ has nothing left to craft (status strip cyan). The game doesn't call a writ waiting for delivery complete, so WritCrafter records it | When no daily writ is left in the journal |
 | `writTurnedIn` | `UI/WritStatus.lua` | `[craft] = true` | That craft's daily writ was turned in (status strip green) | Same as `writReady` |
 
-### 4.4 Writ rewards (`Rewards/Rewards.lua`)
+### 4.4 Writ rewards (`Rewards/`: kinds in `Rewards.lua`, boxes in `Boxes.lua`, pay in `Pay.lua`, bank and merchant in `Storage.lua`)
 
 | Key | Format | Meaning | Forgotten |
 |---|---|---|---|
@@ -253,7 +253,7 @@ an ordinary item on another until the file is copied.
 | `stations` | `UI/Markers.lua` | `["house:<houseId>:<owner>"] = { { craft, x, y, z, set, gm }, ... }` | Stations you've used in houses (nothing is recorded outside houses). `x, y, z` are world coordinates in centimetres; `set` is the station's set ID, `0` for a plain one; `gm = true` for a Grand Master station. A station within 3 m of a recorded one of the same craft replaces it. Used after the shipped furniture list and the furniture's name, for stations neither identifies |
 | `stationKinds` | `UI/Markers.lua` | `[furnitureDataId] = craft` | Station furniture whose name doesn't say its craft ("Maormer Cookfire"), learned when you use one. The ID is the same in every house |
 | `charityCounts` | `Writs/Master.lua` | `[itemId] = count` | How many of a furnishing a New Life charity writ asks for, learned from accepted quests (the sealed writ's text gives no count). Only stored when it differs from the shipped counts (`CHARITY_COUNTS`, else 12). Used for sealed charity writs |
-| `charityKinds` | `Writs/Rolis.lua` | `[quest description] = "charity:<writ name>"` | Which kind (Deep Winter, Imperial) each charity quest is, learned when WritCrafter accepts one: both quests share a name, not a description. Lets Accept Crafted Writs skip a kind you already hold instead of waiting for the game to refuse it |
+| `charityKinds` | `Writs/Master.lua` (`CharityKind`) | `[quest description] = "charity:<writ name>"` | Which accepted quests are charity quests, and of which kind (Deep Winter, Imperial), learned when a sealed charity writ's quest is accepted (by Accept Crafted Writs, or by hand: the accept guard sees which writ was used): both quests share a name, and one can ask for a dish like a master writ, but each kind has its own description. Used to skip a kind you already hold, to keep charity quests away from Rolis, and to hand them in at crates and to Selvari Abello |
 
 ## 6. Working with the file
 

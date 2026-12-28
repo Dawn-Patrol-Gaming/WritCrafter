@@ -45,7 +45,7 @@ local CANDIDATE_TYPES = {
     [ITEMTYPE_POISON]        = WC.Master.KIND_ALCHEMY,
     [ITEMTYPE_FOOD]          = WC.Master.KIND_PROVISIONING,
     [ITEMTYPE_DRINK]         = WC.Master.KIND_PROVISIONING,
-    -- New Life charity writs come through as provisioning writs naming a furnishing (2026-12-20)
+    -- New Life charity writs come through as provisioning writs naming a furnishing
     [ITEMTYPE_FURNISHING]    = WC.Master.KIND_PROVISIONING,
 }
 
@@ -259,8 +259,8 @@ local function Rebuild()
             if itemType == ITEMTYPE_MASTER_WRIT then
                 local writ = WC.Master.Parse(GetItemLink(bagId, slotIndex))
                 if writ then
-                    -- Identical sealed writs stack in one slot (2026-12-19: two alchemy writs
-                    -- from New Life boxes); a stack of N needs N writs' worth of items.
+                    -- Identical sealed writs stack in one slot; a stack of N needs N writs'
+                    -- worth of items.
                     writs[#writs + 1] = { uid = WC.Util.UniqueId(bagId, slotIndex), writ = writ, bagId = bagId,
                         count = zo_max(GetSlotStackSize(bagId, slotIndex), 1) }
                 end

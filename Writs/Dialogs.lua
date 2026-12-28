@@ -119,8 +119,8 @@ local accepting = { pending = false, token = 0, accepted = 0, lastAt = 0, pulled
 
 local Page = {}   -- Page.Schedule: defined with the dialog page handling below
 
--- After accepting, the board doesn't always announce its next page (seen 2026-11-11: it went back
--- to its front page with no event), so look at whatever page is up a moment later either way.
+-- After accepting, the board doesn't always announce its next page (it can go back to its front
+-- page with no event), so look at whatever page is up a moment later either way.
 local AFTER_ACCEPT_MS = 500
 local function OnQuestOffered()
     if accepting.pending then
@@ -191,7 +191,7 @@ end
 
 -- Picks a delivery crate's turn-in option. A crate is an object, not a person: an object offering
 -- a quest turn-in while you have a daily writ is taken as a delivery crate (any language). The game
--- attaches no quest to the option (its number is 0, seen 2026-11-10), so the wording "Place the
+-- attaches no quest to the option (its number is 0), so the wording "Place the
 -- goods" / "Sign the Manifest" stays as a fallback. Only daily writs are completed either way
 -- (OnQuestCompleteDialog).
 local function DeliverAtCrate(optionCount)
@@ -211,13 +211,12 @@ local function DeliverAtCrate(optionCount)
     return false
 end
 
--- Charity writs (New Life Festival, 2026-12-20) ------------------------------------------------
+-- Charity writs (New Life Festival) ------------------------------------------------------------
 
 -- A Deep Winter writ is handed in at a delivery crate, an Imperial one to Selvari Abello. Their
--- quests read as master writs (WC.Master.Accepted), but are never handed in to Rolis, who is left
--- to Writs/Rolis.lua. The game ties no quest to the turn-in option, so the quest is the ready one
--- whose current task names who or what you're talking to; at an object (a crate), any ready one,
--- since master writs only ever go to a person.
+-- quests are accepted master writ quests marked charity (WC.Master.Accepted, WC.Master.CharityKind).
+-- The game ties no quest to the turn-in option, so at a person the quest is the ready charity
+-- quest whose texts name that person; at an object (a crate), any ready charity quest.
 
 -- Whether one of the quest's texts (current step, tasks) names what you're talking to.
 local function QuestNames(questIndex, here)
@@ -239,30 +238,21 @@ end
 local charityAcceptAfter = false   -- one was just handed in: accept the next when the talk ends
 
 -- Crafted charity writs that can be handed in here: { [journal index] = true }, or nil. More than
--- one can qualify at a crate (2026-12-20: an Imperial step names Selvari, a Deep Winter one "any writ
--- turn-in site"), and the crate itself offers only the one it takes, so all of them count.
+-- one can qualify at a crate, and the crate itself offers only the one it takes, so all count.
 local function CharityQuestsHere()
     if not WC.settings.charityTurnIn then
         return nil
     end
     local here = zo_strformat("<<1>>", GetUnitName("interact")):lower()
-    if here == "" or here == GetString(WRITCRAFTER_ROLIS_NAME):lower() then
+    if here == "" then
         return nil
     end
-    local ready = {}
+    local object = TalkingToObject()
+    local found
     for _, entry in ipairs(WC.Master.Accepted()) do
         local condition = entry.condition
-        if not condition or condition.current >= condition.max then
-            ready[entry.quest] = true
-        end
-    end
-    local object = TalkingToObject()
-    local rolis = GetString(WRITCRAFTER_ROLIS_NAME):lower()
-    local found
-    for _, entry in ipairs(WC.Daily.Quests()) do
-        -- Named here, or at a crate any ready writ that isn't Rolis's (a master writ for him).
-        if ready[entry.quest] and (QuestNames(entry.questIndex, here)
-            or (object and not QuestNames(entry.questIndex, rolis))) then
+        local ready = not condition or condition.current >= condition.max
+        if entry.writ.charity and ready and (object or QuestNames(entry.questIndex, here)) then
             found = found or {}
             found[entry.questIndex] = true
         end
@@ -392,7 +382,7 @@ local function HandlePage(source)
 end
 
 -- A dialog page with options. The first page comes with EVENT_CHATTER_BEGIN; later pages of the
--- same conversation (a writ board going back to its front page after an accept, seen 2026-11-11)
+-- same conversation (a writ board going back to its front page after an accept)
 -- may come with EVENT_CONVERSATION_UPDATED instead, so both lead here. Each page is answered after
 -- a short pause, so the game's own dialog window has settled first; events that arrive during
 -- the pause (both events for one page) become a single answer to whatever page is up by then.

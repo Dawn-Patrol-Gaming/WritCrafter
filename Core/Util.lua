@@ -46,7 +46,7 @@ end
 -- dozens in one frame risks being kicked for flooding the server, and a fixed timer can fire
 -- before the server has answered when it's slower than usual. Closing the bank or
 -- merchant drops the requests still waiting for it.
--- Added 2026-11-21. If it turns out slow or unreliable, set REQUEST_ONE_AT_A_TIME to false: every
+-- If this ever turns out slow or unreliable, set REQUEST_ONE_AT_A_TIME to false: every
 -- request is then sent at once, as before.
 local REQUEST_ONE_AT_A_TIME = true
 local REQUEST_MIN_GAP_MS    = 50     -- never faster than this, even when the server answers sooner
