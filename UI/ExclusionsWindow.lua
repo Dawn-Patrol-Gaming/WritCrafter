@@ -173,7 +173,7 @@ local function BuildMembers()
             Add(Window.STYLE, GetItemLinkItemId(GetItemStyleMaterialLink(styleId)))
         end
     end
-    -- Defaults and marks, in case any fall outside the lists above.
+    -- Your marks and the shipped list (what Reset puts back), in case any fall outside the lists above.
     for itemId in pairs(WC.Data.PriceDefaults.EXPENSIVE) do AddByType(itemId) end
     for itemId in pairs(WC.serverSettings.expensive) do AddByType(itemId) end
     for itemId in pairs(WC.characterSettings.expensive) do AddByType(itemId) end

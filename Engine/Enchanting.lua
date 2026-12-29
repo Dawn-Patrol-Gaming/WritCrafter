@@ -179,7 +179,7 @@ end
 local function CraftDaily(condition, plan)
     local Policy = WC.Policy
     for _, itemId in ipairs({ plan.potency, plan.essence }) do
-        if Policy.IsExpensive(itemId) then
+        if Policy.IsExcluded(itemId) then
             return false, zo_strformat(WRITCRAFTER_REASON_EXPENSIVE, ItemName(itemId))
         end
     end
@@ -195,7 +195,7 @@ local function CraftDaily(condition, plan)
     for _, candidate in ipairs(ASPECT_ORDER) do
         local link = GlyphLink(where, plan.potency, plan.essence, candidate)
         if WC.Daily.Fulfils(link, condition) then
-            if Policy.IsExpensive(candidate) then
+            if Policy.IsExcluded(candidate) then
                 excludedAspect = excludedAspect or candidate
             else
                 aspect, resultLink = candidate, link

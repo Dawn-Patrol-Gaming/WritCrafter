@@ -94,10 +94,9 @@ local function UseNextWrit(Use)
     -- Crafts that already have an accepted master writ quest: the game would refuse another, so
     -- none of their writs is tried (no waiting on refusals through a bag full of writs). A charity
     -- quest doesn't take a craft's place, but its own kind's (WC.Master.CharityKind).
-    local active, charityHeld = {}, 0
+    local active = {}
     for _, entry in ipairs(WC.Master.Accepted()) do
         if entry.writ.charity then
-            charityHeld = charityHeld + 1
             local kind = WC.Master.CharityKind(entry.questIndex)
             if kind then
                 active[kind] = true
@@ -117,11 +116,11 @@ local function UseNextWrit(Use)
     end
     -- Master writs first, then charity writs: a charity kind accepted by hand before WritCrafter
     -- ever accepted one isn't known yet, so it's only found by a refused offer, and that wait
-    -- shouldn't hold up the master writs. Holding two charity quests (both kinds), none is tried.
+    -- shouldn't hold up the master writs.
     for pass = 1, 2 do
         local charityPass = pass == 2
         for _, candidate in ipairs(candidates) do
-            if (candidate.charity or false) == charityPass and not (charityPass and charityHeld >= 2)
+            if (candidate.charity or false) == charityPass
                 and not run.skipped[candidate.uid] and not run.skippedCraft[candidate.craft]
                 and not active[candidate.craft] then
                 run.waiting = { uid = candidate.uid, craft = candidate.craft, charity = candidate.charity }

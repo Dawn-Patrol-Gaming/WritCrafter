@@ -39,8 +39,11 @@ local function AddMaterial(verdict, itemId, count)
     end
 end
 
-local function CheckExpensive(verdict, itemId)
-    if WC.Policy.IsExpensive(itemId) then
+local function CheckExcluded(verdict, itemId)
+    local why, gold, ceiling = WC.Policy.ExclusionReason(itemId)
+    if why == "price" then
+        Fail(verdict, Rules.REJECTED, WRITCRAFTER_REASON_TOO_EXPENSIVE, ItemName(itemId), WC.Price.Format(gold), WC.Price.Format(ceiling))
+    elseif why then
         Fail(verdict, Rules.REJECTED, WRITCRAFTER_REASON_EXPENSIVE, ItemName(itemId))
     end
 end
@@ -78,7 +81,7 @@ local function EvaluateSmithing(verdict, writ, statusOnly)
             Fail(verdict, Rules.CANNOT, WRITCRAFTER_REASON_TRAIT_UNKNOWN,
                 GetString("SI_ITEMTRAITTYPE", writ.trait), lineName)
         end
-        CheckExpensive(verdict, traitItemId)
+        CheckExcluded(verdict, traitItemId)
     end
 
     -- Set: enough traits researched on this line.
@@ -104,7 +107,7 @@ local function EvaluateSmithing(verdict, writ, statusOnly)
         if useMimic then
             Note(verdict, WRITCRAFTER_NOTE_MIMIC, ItemName(styleItemId))
         else
-            CheckExpensive(verdict, styleItemId)
+            CheckExcluded(verdict, styleItemId)
         end
     end
 
@@ -119,7 +122,7 @@ local function EvaluateSmithing(verdict, writ, statusOnly)
         AddMaterial(verdict, styleItemId, 1)
     end
     for _, mat in ipairs(WC.Data.Smithing.ImprovementMaterials(t.craft, writ.quality)) do
-        CheckExpensive(verdict, mat.itemId)
+        CheckExcluded(verdict, mat.itemId)
         AddMaterial(verdict, mat.itemId, mat.count)
     end
     verdict.setName = setName
@@ -134,7 +137,7 @@ local function EvaluateEnchanting(verdict, writ)
     local potency = writ.glyph.additive and writ.level.additive or writ.level.subtractive
     local aspect = WC.Data.Enchanting.ASPECTS[writ.quality]
     for _, itemId in ipairs({ potency, writ.glyph.essence, aspect }) do
-        CheckExpensive(verdict, itemId)
+        CheckExcluded(verdict, itemId)
         AddMaterial(verdict, itemId, 1)
     end
 end
@@ -206,7 +209,7 @@ local function EvaluateProvisioning(verdict, writ)
     for ingredientIndex = 1, numIngredients or 0 do
         local _, _, perRecipe = GetRecipeIngredientItemInfo(listIndex, recipeIndex, ingredientIndex)
         local itemId = GetItemLinkItemId(GetRecipeIngredientItemLink(listIndex, recipeIndex, ingredientIndex))
-        CheckExpensive(verdict, itemId)
+        CheckExcluded(verdict, itemId)
         AddMaterial(verdict, itemId, (perRecipe or 1) * crafts)
     end
 end

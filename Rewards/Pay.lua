@@ -15,7 +15,6 @@ local State, Say = Rewards.State, WC.Util.Say
 -- which pays no vouchers, leaves a voucher wait that simply runs out. Only counted while that
 -- kind is set to Deposit, the same as reward items, whose action is decided as they arrive.
 local PAY_WINDOW_MS = 3000
-local QUEST_REWARD_REASON = CURRENCY_CHANGE_REASON_QUESTREWARD   -- if ever missing, any gain counts
 
 local function DropStale(list, now, timeOf)
     while list[1] and now - timeOf(list[1]) > PAY_WINDOW_MS do
@@ -92,7 +91,8 @@ function Pay.Sell(slotIndex, quantity, onDone)
 end
 
 local function IsQuestPayment(amount, reason)
-    return amount > 0 and (not QUEST_REWARD_REASON or reason == QUEST_REWARD_REASON)
+    -- Only the quest's own pay, never other gold gained at the same moment.
+    return amount > 0 and reason == CURRENCY_CHANGE_REASON_QUESTREWARD
 end
 
 local function OnMoneyUpdate(_, newMoney, oldMoney, reason)

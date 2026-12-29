@@ -627,6 +627,7 @@ function Game.Login(settings)
     Game.badge = badge
     for _, name in ipairs({ "SavedVars", "Log", "ItemUse", "Inventory", "Price", "Rules", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
         "Bank", "Rolis", "Skills", "Dialogs", "Rewards" }) do WC[name].Init() end
+    WC.Policy.ApplyShippedListOnce()   -- as Main.lua does after SavedVars.Init
     for name, value in pairs(settings or {}) do WC.settings[name] = value end
     return WC
 end

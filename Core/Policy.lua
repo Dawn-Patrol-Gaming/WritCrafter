@@ -8,24 +8,38 @@ Policy.MIMIC_NEEDED = "needed"   -- when the style material is too expensive or 
 Policy.MIMIC_STONE_ID = 71668    -- Crown Mimic Stone
 Policy.MIMIC_ALWAYS = "always"
 
+-- With Re-Check Against Live Prices on: the material's live price and its category's ceiling, or nil
+-- when that check doesn't apply (off, no category, no price).
+local function LivePrice(link)
+    if not WC.settings.liveCeilings then
+        return nil
+    end
+    local category = WC.Data.PriceDefaults.Category(link)
+    local gold = category and WC.Price.Get(link)
+    if gold then
+        return gold, WC.settings.ceilings[category]
+    end
+end
+
+-- The shipped list (Data.PriceDefaults.EXPENSIVE): applied on a new install and by Reset, and
+-- never read while deciding whether a material may be used.
+local function OnShippedList(itemId)
+    return WC.Data.PriceDefaults.EXPENSIVE[itemId] == true
+end
+
 -- Excluded without the player's own mark: style materials by vendor, then (optionally) live
--- price vs the category ceiling, then the shipped default list.
+-- price vs the category ceiling.
 function Policy.IsExpensiveByDefault(itemId)
     local link = WC.Inventory.GetLink(itemId)
     -- Style materials: excluded unless an NPC sells them, whatever the price.
     if GetItemLinkItemType(link) == ITEMTYPE_STYLE_MATERIAL then
         return not WC.Data.PriceDefaults.IsVendorStyleMaterial(itemId)
     end
-    if WC.settings.liveCeilings then
-        local category = WC.Data.PriceDefaults.Category(link)
-        if category then
-            local gold = WC.Price.Get(link)
-            if gold then
-                return gold > WC.settings.ceilings[category]
-            end
-        end
+    local gold, ceiling = LivePrice(link)
+    if gold then
+        return gold > ceiling
     end
-    return WC.Data.PriceDefaults.EXPENSIVE[itemId] == true
+    return false
 end
 
 -- A player's own mark (in settings table `key`) wins over the default.
@@ -47,11 +61,13 @@ local function Mark(key, itemId, value, Default)
     end
 end
 
-function Policy.IsExpensive(itemId)
+-- The too-expensive marks: how non-reagents are stored. Private: whether a material may be used is
+-- asked of Policy.IsExcluded, the one switch the window and right-click menu show, for every material.
+local function IsExpensive(itemId)
     return Marked("expensive", itemId, Policy.IsExpensiveByDefault)
 end
 
-function Policy.SetExpensive(itemId, value)
+local function SetExpensive(itemId, value)
     Mark("expensive", itemId, value, Policy.IsExpensiveByDefault)
 end
 
@@ -80,7 +96,25 @@ function Policy.IsExcluded(itemId)
     if WC.Data.Alchemy.REAGENTS[itemId] then
         return not Policy.IsReagentAllowed(itemId)
     end
-    return Policy.IsExpensive(itemId)
+    return IsExpensive(itemId)
+end
+
+-- Why a material is excluded, for what a writ says: "price" with its price and the ceiling when
+-- its live price over the ceiling is what excludes it (no mark of yours, Re-Check Against Live
+-- Prices on); otherwise "excluded" (your mark, or the shipped defaults). nil: not excluded.
+function Policy.ExclusionReason(itemId)
+    if not Policy.IsExcluded(itemId) then
+        return nil
+    end
+    local key = WC.Data.Alchemy.REAGENTS[itemId] and "reagents" or "expensive"
+    if WC.settings[key][itemId] == nil then
+        local link = WC.Inventory.GetLink(itemId)
+        local gold, ceiling = LivePrice(link)
+        if gold and gold > ceiling and GetItemLinkItemType(link) ~= ITEMTYPE_STYLE_MATERIAL then
+            return "price", gold, ceiling
+        end
+    end
+    return "excluded"
 end
 
 -- Whether a daily writ's "acquire" task may not hand this reagent or solvent over: it's excluded,
@@ -91,7 +125,11 @@ function Policy.BlocksAcquire(itemId)
     return Policy.IsExcluded(itemId) and not WC.settings.dailyAcquireExcluded
 end
 
+-- What Reset puts a material back to: the rules above, plus the shipped list.
 function Policy.IsExcludedByDefault(itemId)
+    if OnShippedList(itemId) then
+        return true
+    end
     if WC.Data.Alchemy.REAGENTS[itemId] then
         return not Policy.IsReagentAllowedByDefault(itemId)
     end
@@ -102,8 +140,26 @@ function Policy.SetExcluded(itemId, value)
     if WC.Data.Alchemy.REAGENTS[itemId] then
         Policy.SetReagentAllowed(itemId, not value)
     else
-        Policy.SetExpensive(itemId, value)
+        SetExpensive(itemId, value)
     end
+end
+
+-- New install: the shipped list's items start excluded (marks are only added where none exist).
+function Policy.ApplyShippedListOnce()
+    local settings = WC.settings
+    if settings.shippedListApplied then
+        return
+    end
+    for itemId in pairs(WC.Data.PriceDefaults.EXPENSIVE) do
+        if WC.Data.Alchemy.REAGENTS[itemId] then
+            if settings.reagents[itemId] == nil then
+                settings.reagents[itemId] = false
+            end
+        elseif settings.expensive[itemId] == nil then
+            settings.expensive[itemId] = true
+        end
+    end
+    settings.shippedListApplied = true
 end
 
 -- Anything that changes a verdict: clear cached verdicts, re-match items, redraw icons.
@@ -165,7 +221,7 @@ function Policy.UseMimic(styleMaterialId, ignoreStock)
     if mode == Policy.MIMIC_ALWAYS then
         return true
     elseif mode == Policy.MIMIC_NEEDED then
-        return Policy.IsExpensive(styleMaterialId)
+        return Policy.IsExcluded(styleMaterialId)
             or (not ignoreStock and WC.Inventory.Usable(styleMaterialId) == 0)
     end
     return false

@@ -508,6 +508,49 @@ end
 
 -- Conversations: writ boards, delivery crates, Rolis ---------------------------------------------------------
 
+-- A crafting quest's master writ details as the game gives them now, from any of its tasks, shown or
+-- finished: "craft/item/template/set/trait/quality/style", or nil when no task has any.
+local function DetailsOf(journalIndex)
+    for step = 1, GetJournalQuestNumSteps(journalIndex) do
+        for condition = 1, GetJournalQuestNumConditions(journalIndex, step) do
+            local itemId, _, craft, quality, templateId, setId, trait, style = GetQuestConditionMasterWritInfo(journalIndex, step, condition)
+            if (itemId or 0) ~= 0 or (craft or 0) ~= 0 then
+                return table.concat({ tostring(craft), tostring(itemId), tostring(templateId), tostring(setId), tostring(trait),
+                    tostring(quality), tostring(style) }, "/")
+            end
+        end
+    end
+end
+
+-- Whether a quest still shows a task to craft: one with master writ details that isn't full yet.
+local function IsStillToCraft(journalIndex)
+    for step = 1, GetJournalQuestNumSteps(journalIndex) do
+        for condition = 1, GetJournalQuestNumConditions(journalIndex, step) do
+            local _, current, max, _, _, _, isVisible = GetJournalQuestConditionInfo(journalIndex, step, condition)
+            if isVisible and (max or 0) > 0 and (current or 0) < max then
+                local itemId, _, craft = GetQuestConditionMasterWritInfo(journalIndex, step, condition)
+                if (itemId or 0) ~= 0 or (craft or 0) ~= 0 then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- Every crafting quest that isn't a daily writ, read from the journal itself (not from WritCrafter):
+-- whether its task is crafted, and its details now.
+local function MasterQuestDetails()
+    local list = {}
+    for journalIndex = 1, MAX_JOURNAL_QUESTS do
+        if IsValidQuestIndex(journalIndex) and GetJournalQuestType(journalIndex) == QUEST_TYPE_CRAFTING then
+            local quest = GetJournalQuestName(journalIndex)
+            if not WC.Dialogs.WritCraft(quest) then
+                list[#list + 1] = { quest = quest, isCrafted = not IsStillToCraft(journalIndex), details = DetailsOf(journalIndex) or false }
+            end
+        end
+    end
+    return list
+end
+
 -- Skills on both bars that already are at rank 4.
 local function CountFullSkills()
     local count = 0
@@ -540,11 +583,15 @@ local function OnTalk()
     local optionCount = GetChatterOptionCount() or 0
     if talk and talk.with == TalkingTo() then return end -- another page of the same one
     talk = { with = TalkingTo(), isRolis = IsAtRolis(), added = 0, done = 0, offered = 0 }
+    local turnIns = 0 -- the writs the game says are ready: Rolis offers one "I've finished the ... job" for each
     for i = 1, optionCount do
         local text, optionType = GetChatterOption(i)
         if optionType == CHATTER_START_NEW_QUEST_BESTOWAL then
             local craft = WC.Dialogs.WritCraft(text)
             if craft and WC.settings.dailyAccept[craft] then talk.offered = talk.offered + 1 end
+        end
+        if optionType == CHATTER_START_ADVANCE_COMPLETABLE_QUEST_CONDITIONS or optionType == CHATTER_START_COMPLETE_QUEST then
+            turnIns = turnIns + 1
         end
     end
     if not talk.isRolis then return end
@@ -552,7 +599,9 @@ local function OnTalk()
         round.isCut = true
         FinishRound(round)
     end
-    round = { ready = CountReadyQuests(), done = 0, said = Listen(), rank4 = 0, accepted = 0, stops = WC.settings.rolisStopOnSkill == true,
+    -- ready: as the game says; readyKnown: as WritCrafter knows them. They differed when WritCrafter took
+    -- master writs for charity writs, and the recorder, asking WritCrafter, saw nothing ready.
+    round = { ready = turnIns, readyKnown = CountReadyQuests(), details = MasterQuestDetails(), startedMs = Now(), done = 0, said = Listen(), rank4 = 0, accepted = 0, stops = WC.settings.rolisStopOnSkill == true,
         turnsIn = WC.settings.rolisTurnIn == true, acceptsNext = WC.settings.rolisAcceptNext == true }
     log:Try("skills", function() round.fullSkills = CountFullSkills() end)
 end
@@ -612,13 +661,15 @@ end
 
 local function OnQuestAdded(journalIndex, quest)
     if GetJournalQuestType(journalIndex) ~= QUEST_TYPE_CRAFTING then return end
+    local details = DetailsOf(journalIndex) or false
+    local acceptedMs = Now()
     if talk then talk.added = talk.added + 1 end
     if round and round.isOver then round.accepted = round.accepted + 1 end
     log:Later(1000, function()
         if WC.Dialogs.WritCraft(quest) then return end
         for _, entry in ipairs(WC.Master.Accepted()) do
             if entry.quest:sub(1, #quest) == quest then
-                log:Add("master writ accepted", { quest = quest })
+                log:Add("master writ accepted", { quest = quest, details = details, ms = acceptedMs })
                 return
             end
         end
@@ -655,6 +706,7 @@ end
 local function WatchTalks()
     On(EVENT_CHATTER_BEGIN, "Talk", OnTalk)
     On(EVENT_CHATTER_END, "TalkEnded", OnTalkEnded)
+    On(EVENT_PLAYER_DEACTIVATED, "RoundAtUnload", function() if round then FinishRound(round) end end)
     On(EVENT_QUEST_COMPLETE_DIALOG, "FinishDialog", OnFinishDialog)
     On(EVENT_QUEST_COMPLETE, "QuestDone", OnQuestDone)
     On(EVENT_QUEST_ADDED, "QuestAdded", OnQuestAdded)

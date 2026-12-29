@@ -7,6 +7,7 @@ local function OnAddOnLoaded(_, addonName)
     EVENT_MANAGER:UnregisterForEvent(WC.name, EVENT_ADD_ON_LOADED)
 
     WC.SavedVars.Init()
+    WC.Policy.ApplyShippedListOnce()
     WC.Log.Init()
     WC.ItemUse.Init()
     WC.Inventory.Init()

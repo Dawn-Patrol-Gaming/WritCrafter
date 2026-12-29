@@ -16,7 +16,7 @@
                     <Anchor point="LEFT" relativeTo="$(parent)Check" relativePoint="RIGHT" offsetX="10" />
                 </Texture>
                 <Label name="$(parent)PerVoucher" font="ZoFontGame" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Dimensions x="100" y="32" />
+                    <Dimensions x="130" y="32" />
                     <Anchor point="RIGHT" offsetX="-10" />
                 </Label>
                 <Label name="$(parent)Cost" font="ZoFontGame" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
@@ -24,7 +24,7 @@
                     <Anchor point="RIGHT" relativeTo="$(parent)PerVoucher" relativePoint="LEFT" offsetX="-10" />
                 </Label>
                 <Label name="$(parent)Vouchers" font="ZoFontGame" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Dimensions x="80" y="32" />
+                    <Dimensions x="100" y="32" />
                     <Anchor point="RIGHT" relativeTo="$(parent)Cost" relativePoint="LEFT" offsetX="-10" />
                 </Label>
                 <Label name="$(parent)Where" font="ZoFontGame" verticalAlignment="CENTER">
@@ -117,7 +117,7 @@
                     <Anchor point="TOPRIGHT" offsetX="-50" offsetY="146" />
                     <Controls>
                         <Control name="$(parent)PerVoucher" inherits="ZO_SortHeader">
-                            <Dimensions x="100" y="24" />
+                            <Dimensions x="130" y="24" />
                             <Anchor point="TOPRIGHT" />
                         </Control>
                         <Control name="$(parent)Cost" inherits="ZO_SortHeader">
@@ -125,7 +125,7 @@
                             <Anchor point="TOPRIGHT" relativeTo="$(parent)PerVoucher" relativePoint="TOPLEFT" offsetX="-10" />
                         </Control>
                         <Control name="$(parent)Vouchers" inherits="ZO_SortHeader">
-                            <Dimensions x="80" y="24" />
+                            <Dimensions x="100" y="24" />
                             <Anchor point="TOPRIGHT" relativeTo="$(parent)Cost" relativePoint="TOPLEFT" offsetX="-10" />
                         </Control>
                         <Control name="$(parent)Where" inherits="ZO_SortHeader">

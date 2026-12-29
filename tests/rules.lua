@@ -130,7 +130,36 @@ local more = {
     end },
     { id = "MW2", what = "Rolis: everything that's ready is handed in", Check = function(session)
         return Every(session, "rolis", function(d) return d.turnsIn and d.ready > 0 and not Has(d.said, "Turn-ins stopped") end,
-            function(d) return d.done >= d.ready end, function(d) return string.format("%d of %d handed in", d.done, d.ready) end)
+            function(d) return d.done >= d.ready end, function(d)
+                return string.format("%d of %d handed in (WritCrafter knew of %s as ready)", d.done, d.ready, tostring(d.readyKnown))
+            end)
+    end },
+    -- About the game, for a planned change (Design Decisions, "Quest identity"): WritCrafter could know an
+    -- accepted master writ by its own details only if the game still gives them once the task is crafted.
+    { id = "MW4", what = "Game: a crafted master writ quest keeps its details until it's handed in", Check = function(session)
+        -- Compared only with what was accepted before that talk with Rolis began: a quest handed in then
+        -- may be an earlier one of the same name, accepted in another login.
+        local accepts = session:All("master writ accepted", function(d) return d.details and d.ms end)
+        local seen = 0
+        for _, round in ipairs(session:All("rolis", function(d) return d.details ~= nil and d.startedMs end)) do
+            for _, q in ipairs(round.details) do
+                if q.isCrafted then
+                    local before, matches = 0, false
+                    for _, a in ipairs(accepts) do
+                        if a.quest == q.quest and a.ms < round.startedMs then
+                            before = before + 1
+                            matches = matches or a.details == q.details
+                        end
+                    end
+                    if before > 0 then
+                        seen = seen + 1
+                        if not q.details then return false, q.quest .. ": no details once crafted" end
+                        if not matches then return false, q.quest .. ": details changed to " .. q.details end
+                    end
+                end
+            end
+        end
+        if seen > 0 then return true, seen .. " crafted quests kept their details" end
     end },
     { id = "MW3", what = "Rolis: the next writs are accepted afterwards", Check = function(session)
         return Every(session, "rolis", function(d) return d.acceptsNext and d.done > 0 and (d.acceptable or 0) > 0 and not d.isCut end,

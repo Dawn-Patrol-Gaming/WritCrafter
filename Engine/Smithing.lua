@@ -135,7 +135,7 @@ local function UseMimic(writ, styleId)
         return true
     elseif mode == WC.Policy.MIMIC_NEEDED then
         local styleItemId = GetItemLinkItemId(GetItemStyleMaterialLink(styleId))
-        return WC.Policy.IsExpensive(styleItemId) or GetCurrentSmithingStyleItemCount(styleId) == 0
+        return WC.Policy.IsExcluded(styleItemId) or GetCurrentSmithingStyleItemCount(styleId) == 0
     end
     return false
 end
@@ -204,7 +204,7 @@ local function DailyStyles(patternIndex)
         if styleId and styleId > 0 and IsSmithingStyleKnown(styleId, patternIndex) then
             local count = GetCurrentSmithingStyleItemCount(styleId) or 0
             local styleItemId = GetItemLinkItemId(GetItemStyleMaterialLink(styleId))
-            if count > 0 and not WC.Policy.IsExpensive(styleItemId) then
+            if count > 0 and not WC.Policy.IsExcluded(styleItemId) then
                 styles[#styles + 1] = { id = styleId, count = count }
             end
         end

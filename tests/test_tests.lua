@@ -356,7 +356,7 @@ local BOWL, WOOD, DEEP_WINTER, IMPERIAL = 117943, 51, 52, 53   -- 117943: Rough 
 Game.items[BOWL] = { name = "Rough Bowl, Common", type = ITEMTYPE_FURNISHING }
 Game.items[WOOD] = { name = "Rough Wood", type = ITEMTYPE_INGREDIENT }
 Game.items[DEEP_WINTER] = { name = "Deep Winter Charity Writ", type = ITEMTYPE_MASTER_WRIT, icon = "/esoui/art/icons/newlife_writ.dds",
-    gives = { name = "A Charitable Contribution", type = QUEST_TYPE_CRAFTING, master = BOWL, charity = true, description = "Deep Winter",
+    gives = { name = "A Charitable Contribution", type = QUEST_TYPE_CRAFTING, master = BOWL, charity = true, description = "",   -- empty in the game, as master writs' are
         step = "Deliver the goods to any writ turn-in site.", tasks = { { text = "Craft Rough Bowl", itemId = BOWL, max = 3 } } } }
 Game.items[IMPERIAL] = { name = "Imperial Charity Writ", type = ITEMTYPE_MASTER_WRIT, icon = "/esoui/art/icons/newlife_imperial.dds",
     gives = { name = "A Charitable Contribution", type = QUEST_TYPE_CRAFTING, master = BREAD, charity = true, description = "Imperial",
@@ -397,6 +397,19 @@ Check("the crate does", GetNumJournalQuests(), 0)
 Game.Leave()
 Game.Wait(6)
 Check("then the next one is accepted", GetJournalQuestName(1) .. " " .. GetSlotStackSize(BAG_BACKPACK, charitySlot), "A Charitable Contribution 0")
+-- 2026-12-29: once a Deep Winter quest (empty description) was learned, every master writ quest (also an empty
+-- description) was taken for a charity quest, and Rolis handed in none.
+Game.Put(BAG_BACKPACK, STEW, 8)
+Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(6)
+Check("a master writ is accepted beside the charity quest", GetNumJournalQuests(), 2)
+Game.Talk(ROLIS)
+Game.Wait(6)
+Game.Leave()
+Game.Wait(6)
+Check("Rolis hands in the master writ, though a Deep Winter quest was learned", GetJournalQuestName(1) .. "|" .. GetNumJournalQuests(),
+    "A Charitable Contribution|1")
 NoMistakes("charity writs")
 
 print("  a charity writ that asks for a dish")
@@ -422,6 +435,57 @@ Game.Leave()
 Game.Wait(4)
 Check("Selvari Abello takes the charity writ", GetNumJournalQuests(), 0)
 NoMistakes("a charity writ for a dish")
+
+-- Exclusions ---------------------------------------------------------------------------------------------------------------
+-- One switch decides whether a material may be used: the one the exclusions window shows (WC.Policy.IsExcluded). A provisioning
+-- recipe can use an alchemy reagent; Columbine is on the shipped "too expensive" list, but its own switch (allowed) has the say.
+
+print("\nExclusions")
+WC = Login()
+-- The shipped list: applied on a new install and by Reset, never read while deciding. Dibellium (139413) is on it.
+Check("a new install starts with the shipped list excluded", WC.Policy.IsExcluded(139413), true)
+WC.settings.expensive[139413] = nil
+Check("the shipped list isn't read while deciding: without its mark, Dibellium isn't excluded", WC.Policy.IsExcluded(139413), false)
+WC.Policy.SetExcluded(139413, false)   -- allowed by you
+WC.Policy.SetExcluded(139413, WC.Policy.IsExcludedByDefault(139413))   -- as Reset this category does
+Check("Reset puts the shipped list back, over your own mark", WC.Policy.IsExcluded(139413), true)
+WC.settings.expensive[139413] = nil
+local COLUMBINE, PIE = 30164, 61
+Game.items[COLUMBINE] = { name = "Columbine", type = ITEMTYPE_REAGENT }
+Game.items[PIE] = { name = "Blood Price Pie", type = ITEMTYPE_FOOD, quality = 4 }
+Game.recipes[#Game.recipes + 1] = { result = PIE, count = 4, ingredients = { COLUMBINE, MEAT }, isKnown = true }
+local pieWrit = WC.Master.FromInfo({ itemId = PIE, materialId = 0, craft = CRAFTING_TYPE_PROVISIONING, quality = 4, templateId = 0,
+    setId = 0, trait = 0, style = 0, effects = 0 }, 8)
+WC.Policy.SetExcluded(COLUMBINE, false)
+WC.Policy.Changed()
+Check("a reagent you allowed doesn't reject a provisioning writ (the window's switch decides)", WC.Rules.Evaluate(pieWrit).status, WC.Rules.OK)
+WC.Policy.SetExcluded(COLUMBINE, true)
+WC.Policy.Changed()
+Check("excluded, it does", WC.Rules.Evaluate(pieWrit).status, WC.Rules.REJECTED)
+-- The reason says what excluded it: a live price over the ceiling is "too expensive", anything else "excluded".
+WC.settings.reagents[COLUMBINE] = nil   -- no mark of yours: the defaults decide
+local realPriceGet = WC.Price.Get
+WC.Price.Get = function(link) if GetItemLinkItemId(link) == COLUMBINE then return 480 end end
+WC.settings.liveCeilings = true
+WC.Policy.Changed()
+Check("over the ceiling with live prices on, the writ says too expensive, with the price",
+    WC.Rules.Evaluate(pieWrit).reasons[1], "Too expensive: Columbine (480 gold each, over your 300 gold ceiling)")
+WC.settings.liveCeilings = false
+WC.Policy.Changed()
+Check("with live prices off and no mark, nothing excludes it: the shipped list isn't read while deciding",
+    WC.Rules.Evaluate(pieWrit).status, WC.Rules.OK)
+WC.Policy.SetExcluded(COLUMBINE, true)
+WC.Policy.Changed()
+Check("excluded by your mark, it says excluded, no price", WC.Rules.Evaluate(pieWrit).reasons[1], "Excluded material: Columbine")
+WC.settings.reagents[COLUMBINE] = nil
+WC.settings.liveCeilings = true
+WC.Policy.SetExcluded(COLUMBINE, false)
+WC.Policy.Changed()
+Check("your own mark wins over the live price", WC.Rules.Evaluate(pieWrit).status, WC.Rules.OK)
+WC.settings.liveCeilings = false
+WC.Price.Get = realPriceGet
+WC.Policy.SetExcluded(COLUMBINE, false)
+WC.Policy.Changed()
 
 -- Without ESO Plus, low skill, unknown recipe --------------------------------------------------------------------------------
 
@@ -517,6 +581,17 @@ local function Round(changes)
 end
 Rules("MW2", { Round() }, { Round({ done = 1 }) })
 Rules("MW3", { Round() }, { Round({ accepted = 0 }) })
+Rules("MW4", { E("master writ accepted", { quest = "A", details = "1/2", ms = 10 }),
+        Round({ startedMs = 20, details = { { quest = "A", isCrafted = true, details = "1/2" } } }) },
+    { E("master writ accepted", { quest = "A", details = "1/2", ms = 10 }),
+        Round({ startedMs = 20, details = { { quest = "A", isCrafted = true, details = false } } }) })
+Check("MW4: details that change once crafted fail", (Judge("MW4", { E("master writ accepted", { quest = "A", details = "1/2", ms = 10 }),
+    Round({ startedMs = 20, details = { { quest = "A", isCrafted = true, details = "9/9" } } }) })), false)
+-- 2026-12-29: a round handing in quests from an earlier login was compared with new ones of the same name.
+Check("MW4: a same-named quest accepted after the talk began isn't compared", tostring((Judge("MW4", {
+    E("master writ accepted", { quest = "A", details = "1/2", ms = 30 }),
+    Round({ startedMs = 20, details = { { quest = "A", isCrafted = true, details = "9/9" } } }) }))), "nil")
+Check("MW2: Rolis offering 7 and taking none fails", (Judge("MW2", { Round({ ready = 7, readyKnown = 0, done = 0 }) })), false)
 Rules("SK4", { Round() }, { Round({ said = { "Turn-ins stopped: x" } }) })
 Rules("AX5", { E("writ from a stack", { left = 1 }, 3), E("master writ accepted", {}, 4) })
 Check("AX5: moved, not used", tostring((Judge("AX5", { E("writ from a stack", { left = 1 }, 3) }))), "nil")

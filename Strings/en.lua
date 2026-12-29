@@ -352,6 +352,7 @@ ZO_CreateStringId("WRITCRAFTER_LOG_DEBUG",                  "Debug")
 
 -- Writ verdicts
 ZO_CreateStringId("WRITCRAFTER_REASON_EXPENSIVE",           "Excluded material: <<1>>")
+ZO_CreateStringId("WRITCRAFTER_REASON_TOO_EXPENSIVE",       "Too expensive: <<1>> (<<2>> gold each, over your <<3>> gold ceiling)")
 ZO_CreateStringId("WRITCRAFTER_REASON_GOLD",                "Gold <<1>> writs are excluded in settings")
 ZO_CreateStringId("WRITCRAFTER_REASON_UNKNOWN_ITEM",        "WritCrafter doesn't recognise this writ (<<1>>)")
 ZO_CreateStringId("WRITCRAFTER_REASON_TRAIT_UNKNOWN",       "Trait not researched: <<1>> on <<2>>")

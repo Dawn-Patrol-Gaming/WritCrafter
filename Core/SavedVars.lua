@@ -15,6 +15,7 @@ WC.DEFAULTS = {
     logLevel          = 2,          -- WC.Log.LEVEL_NORMAL (Log isn't loaded yet when this file runs)
     expensive         = {},         -- [itemId] = true/false, the player's own marks
     reagents          = {},         -- [itemId] = true/false, overrides the plants-only default
+    shippedListApplied = false,     -- the shipped list was applied (new install; Policy.ApplyShippedListOnce)
     excludeGold       = {},         -- [craftingType] = true
     liveCeilings      = false,
     ceilings          = { reagent = 300, rune = 500, trait = 1000, ingredient = 300 },
@@ -132,6 +133,9 @@ function SavedVars.Init()
     sv.settings   = sv.settings or {}
     sv.characters = sv.characters or {}
     sv.linkCache  = sv.linkCache or {}
+    -- charityKinds: charity quest kinds by description alone, which can't tell a master writ from a
+    -- Deep Winter writ. Replaced by charityQuests; the kinds are learned again as writs are accepted.
+    sv.charityKinds = nil
     PruneRemoved(sv.settings)
     FillDefaults(sv.settings, WC.DEFAULTS)
 

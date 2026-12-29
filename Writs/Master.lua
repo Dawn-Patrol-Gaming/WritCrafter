@@ -132,18 +132,19 @@ end
 
 -- Accepted charity quests. Both kinds are called "A Charitable Contribution", and one may ask for a
 -- dish, just like a provisioning master writ, so neither the name nor the item tells them apart.
--- A quest's description does: it's the same for every quest of one kind. When WritCrafter accepts
--- a sealed charity writ it remembers that description with the writ's kind (charityKinds, account-
--- wide), and from then on every quest with that description is a charity quest of that kind.
-function Master.QuestDescription(questIndex)
+-- Its name and description together do: they're the same for every quest of one kind. When
+-- WritCrafter (or you) accepts a sealed charity writ, that pair is remembered with the writ's kind
+-- (charityQuests, account-wide), and from then on every quest with it is a charity quest of that
+-- kind. The description alone isn't enough: Deep Winter's is empty, and so are master writs'.
+function Master.QuestIdentity(questIndex)
     local _, description = GetJournalQuestInfo(questIndex)
-    return description or ""
+    return GetJournalQuestName(questIndex) .. "\n" .. (description or "")
 end
 
 -- The charity kind of an accepted quest ("charity:<sealed writ name>"), or nil.
 function Master.CharityKind(questIndex)
-    local kinds = WC.sv.charityKinds
-    return kinds and kinds[Master.QuestDescription(questIndex)]
+    local kinds = WC.sv.charityQuests
+    return kinds and kinds[Master.QuestIdentity(questIndex)]
 end
 
 -- A sealed charity writ's kind: its name (Deep Winter, Imperial), since every request has its own
@@ -153,8 +154,8 @@ function Master.CharityKindOf(link)
 end
 
 function Master.LearnCharityQuest(questIndex, kind)
-    WC.sv.charityKinds = WC.sv.charityKinds or {}
-    WC.sv.charityKinds[Master.QuestDescription(questIndex)] = kind
+    WC.sv.charityQuests = WC.sv.charityQuests or {}
+    WC.sv.charityQuests[Master.QuestIdentity(questIndex)] = kind
 end
 
 local function Charity(link)
