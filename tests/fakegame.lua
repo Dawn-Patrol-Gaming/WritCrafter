@@ -4,11 +4,19 @@
 
 local Game = { clock = 1000, items = {}, bags = {}, quests = {}, recipes = {}, chat = {}, currency = {}, missing = {} }
 
--- Constants: every name in capitals that wasn't given a value gets its own.
+-- Constants: every name in capitals that wasn't given a value gets its own. Names that aren't in
+-- tests\constants.lua (checked against the game's documentation) are noted in Game.unknownConstants, and
+-- test_tests.lua fails on them: a misspelled constant would otherwise pass here and be nil in the game.
 local nextValue = 5000
 local NOT_THERE = { FCOIS = true, SYSTEMS = true, EHT = true }
+local KNOWN = {}
+for _, list in pairs(require("constants")) do
+    for _, name in ipairs(list) do KNOWN[name] = true end
+end
+Game.unknownConstants = {}
 setmetatable(_G, { __index = function(_, name)
     if type(name) == "string" and name:match("^[A-Z][A-Z0-9_]+$") and not NOT_THERE[name] then
+        if not KNOWN[name] then Game.unknownConstants[name] = true end
         nextValue = nextValue + 1
         rawset(_G, name, nextValue)
         return nextValue
@@ -373,8 +381,8 @@ function Game.FinishQuest(index)
     Game.Fire(EVENT_QUEST_COMPLETE, quest.name, 50, 0, 0, 0, quest.type)
     if not quest.isRankFirst then RankUps() end
     for _, task in ipairs(quest.tasks) do Game.TakeItem(task.itemId, task.max) end
-    if quest.gold then Game.Pay(CURT_MONEY, quest.gold, CURRENCY_CHANGE_REASON_QUEST_REWARD) end
-    if quest.vouchers then Game.Pay(CURT_WRIT_VOUCHERS, quest.vouchers, CURRENCY_CHANGE_REASON_QUEST_REWARD) end
+    if quest.gold then Game.Pay(CURT_MONEY, quest.gold, CURRENCY_CHANGE_REASON_QUESTREWARD) end
+    if quest.vouchers then Game.Pay(CURT_WRIT_VOUCHERS, quest.vouchers, CURRENCY_CHANGE_REASON_QUESTREWARD) end
     for _, boxId in ipairs(quest.boxes or {}) do Game.Put(BAG_BACKPACK, boxId, 1, "box") end
     Game.Fire(EVENT_QUEST_REMOVED, true, index, quest.name)
 end

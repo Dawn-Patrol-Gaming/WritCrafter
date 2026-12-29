@@ -72,6 +72,10 @@ local tests = {
         return Every(session, "started", function(d) return d.stockChecked > 0 end, function(d) return d.stockWrong == 0 end,
             function(d) return d.stockWrong .. " of " .. d.stockChecked .. " counts differ" end)
     end },
+    { id = "ST1", what = "Every undocumented game constant WritCrafter relies on exists", Check = function(session)
+        return Every(session, "started", function(d) return d.missingConstants ~= nil end, function(d) return #d.missingConstants == 0 end,
+            function(d) return "missing: " .. List(d.missingConstants) end)
+    end },
 
     -- Daily run
     { id = "DR1", what = "Writ boards: every writ that's ticked is accepted", Check = function(session)
@@ -212,11 +216,13 @@ local more = {
             function(d) return d.writItemsLeft == 0 end, function(d) return d.writItemsLeft .. " of " .. d.writItems .. " are left" end)
     end },
     { id = "BK3", what = "Rewards to sell are all sold at the merchant", Check = function(session)
-        return Every(session, "merchant", function(d) return d.ms >= 1000 + d.sales * 600 end,
+        -- Judged once all are sold, however quick, or once there was time for each sale.
+        return Every(session, "merchant", function(d) return d.salesLeft == 0 or d.ms >= 1000 + d.sales * 600 end,
             function(d) return d.salesLeft == 0 end, function(d) return d.salesLeft .. " of " .. d.sales .. " are left" end)
     end },
     { id = "DC1", what = "Rewards to deconstruct are taken apart, or it says what's wrong (DC7)", Check = function(session)
-        return Every(session, "station", function(d) return d.rewards > 0 and d.ms >= 9000 end,
+        -- Judged once all are taken apart, however quick, or after 9 seconds.
+        return Every(session, "station", function(d) return d.rewards > 0 and (d.rewardsLeft == 0 or d.ms >= 9000) end,
             function(d) return d.rewardsLeft == 0 or GetMistake(d.said) ~= nil or GetReason(d.said) ~= nil end,
             function(d) return d.rewardsLeft .. " of " .. d.rewards .. " are left and nothing was said" end)
     end },

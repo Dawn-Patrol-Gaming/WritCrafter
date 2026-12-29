@@ -15,7 +15,7 @@ local State, Say = Rewards.State, WC.Util.Say
 -- which pays no vouchers, leaves a voucher wait that simply runs out. Only counted while that
 -- kind is set to Deposit, the same as reward items, whose action is decided as they arrive.
 local PAY_WINDOW_MS = 3000
-local QUEST_REWARD_REASON = CURRENCY_CHANGE_REASON_QUEST_REWARD   -- if ever missing, any gain counts
+local QUEST_REWARD_REASON = CURRENCY_CHANGE_REASON_QUESTREWARD   -- if ever missing, any gain counts
 
 local function DropStale(list, now, timeOf)
     while list[1] and now - timeOf(list[1]) > PAY_WINDOW_MS do

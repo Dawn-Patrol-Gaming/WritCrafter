@@ -114,7 +114,7 @@ function Rewards.KindOf(link)
     if specialized == SPECIALIZED_ITEMTYPE_COLLECTIBLE_STYLE_PAGE or specialized == SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE then
         return "stylePages"
     end
-    if (itemType == ITEMTYPE_CONTAINER or itemType == ITEMTYPE_CONTAINER_STACKABLE)
+    if itemType == ITEMTYPE_CONTAINER
         and specialized ~= SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE then
         return "containers"
     end

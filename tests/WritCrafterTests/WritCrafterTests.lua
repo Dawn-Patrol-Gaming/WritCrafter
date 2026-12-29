@@ -326,13 +326,13 @@ local function WatchPay()
         if not batch then counts.gold, counts.vouchers = ReadCounts() end
     end)
     On(EVENT_MONEY_UPDATE, "Money", function(new, old, reason)
-        if reason == CURRENCY_CHANGE_REASON_QUEST_REWARD and new > old then
+        if reason == CURRENCY_CHANGE_REASON_QUESTREWARD and new > old then
             local this = GetBatch()
             this.gold = this.gold + new - old
         end
     end)
     On(EVENT_CURRENCY_UPDATE, "Currency", function(currency, location, new, old, reason)
-        if currency == CURT_WRIT_VOUCHERS and location == CURRENCY_LOCATION_CHARACTER and reason == CURRENCY_CHANGE_REASON_QUEST_REWARD
+        if currency == CURT_WRIT_VOUCHERS and location == CURRENCY_LOCATION_CHARACTER and reason == CURRENCY_CHANGE_REASON_QUESTREWARD
             and new > old then
             local this = GetBatch()
             this.vouchers = this.vouchers + new - old
@@ -702,12 +702,29 @@ end
 
 -- Start ----------------------------------------------------------------------------------------------------
 
+-- Names WritCrafter relies on that the game's documentation doesn't list (tests\constants.lua, inGame): written
+-- down when one is missing in the game (rule ST1).
+local UNDOCUMENTED = {
+    "ITEMSTYLE_RACIAL_ARGONIAN", "ITEMSTYLE_RACIAL_BRETON", "ITEMSTYLE_RACIAL_DARK_ELF", "ITEMSTYLE_RACIAL_HIGH_ELF",
+    "ITEMSTYLE_RACIAL_IMPERIAL", "ITEMSTYLE_RACIAL_KHAJIIT", "ITEMSTYLE_RACIAL_NORD", "ITEMSTYLE_RACIAL_ORC",
+    "ITEMSTYLE_RACIAL_REDGUARD", "ITEMSTYLE_RACIAL_WOOD_ELF", "SCENE_SHOWN", "UNIT_TYPE_INTERACTFIXTURE", "UNIT_TYPE_INTERACTOBJ",
+}
+
+local function MissingConstants()
+    local missing = {}
+    for _, name in ipairs(UNDOCUMENTED) do
+        if _G[name] == nil then missing[#missing + 1] = name end
+    end
+    return missing
+end
+
 local function OnStarted()
     local checked, _, mismatches = WC.Inventory.SelfTest()
     local craftBag = 0
     for _ in Slots(BAG_VIRTUAL) do craftBag = craftBag + 1 end
     log:Add("started", {
         character = GetUnitName("player"), isPlus = IsESOPlusSubscriber(), craftBag = craftBag, stockChecked = checked, stockWrong = #mismatches,
+        missingConstants = MissingConstants(),
 
         sealedWrits = CountSealedWrits(), ranks = { GetRank(1), GetRank(2), GetRank(3), GetRank(4), GetRank(5), GetRank(6), GetRank(7) },
     })

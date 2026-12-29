@@ -500,6 +500,7 @@ for i, craft in ipairs({ 1, 2, 6, 7, 4, 3, 5 }) do Rules("DR" .. i + 1, { Statio
 Check("DR2: with a reason it isn't judged", tostring((Judge("DR2", { Station(1, { dailyLeft = { "x" }, said = { "Can't craft for a writ: no style" } }) }))), "nil")
 Rules("DR2", { Station(1), Station(3, LEFT) }, { Station(1, { said = { "it made no progress on the writ" } }) })
 Rules("ST0", { E("started", { stockWrong = 0, stockChecked = 9 }) }, { E("started", { stockWrong = 1, stockChecked = 9 }) })
+Rules("ST1", { E("started", { missingConstants = {} }) }, { E("started", { missingConstants = { "UNIT_TYPE_INTERACTOBJ" } }) })
 Rules("DR1", { E("board", { with = "x", offered = 3, accepted = 3 }) }, { E("board", { with = "x", offered = 3, accepted = 2 }) })
 Rules("DR9", { Station(1) }, { Station(1, { msAfterLast = 20000 }) })
 Rules("DR10", { E("turn-in", { isOn = true, freeSlots = 5, said = {}, isDone = true, quest = "q" }) },
@@ -553,7 +554,12 @@ Rules("BK2", { Bank("bank") }, { Bank("bank", { writItemsLeft = 1 }) })
 Rules("N1", { Bank("bank") }, { Bank("bank", { fetchLeft = 1 }) })
 Rules("WV3", { Bank("storage chest", { gold = 0, vouchers = 0, goldLeft = 5, vouchersLeft = 1 }) }, { Bank("storage chest") })
 Rules("BK3", { E("merchant", { sales = 1, salesLeft = 0, ms = 9000 }) }, { E("merchant", { sales = 1, salesLeft = 1, ms = 9000 }) })
+-- 2026-12-29: finished faster than the waiting time, so it went unjudged.
+Check("BK3: all sold quickly is judged", (Judge("BK3", { E("merchant", { sales = 4, salesLeft = 0, ms = 2506 }) })), true)
+Check("BK3: some left, quickly, isn't judged yet", tostring((Judge("BK3", { E("merchant", { sales = 4, salesLeft = 2, ms = 2506 }) }))), "nil")
 Rules("DC1", { Station(1, { rewards = 2 }) }, { Station(1, { rewards = 2, rewardsLeft = 2 }) })
+Check("DC1: all taken apart quickly is judged", (Judge("DC1", { Station(0, { rewards = 5, ms = 1942 }) })), true)
+Check("DC1: some left, quickly, isn't judged yet", tostring((Judge("DC1", { Station(0, { rewards = 5, rewardsLeft = 2, ms = 1942 }) }))), "nil")
 Rules("B3", { E("first writ", { isOnScreen = true, wanted = true, shown = true }) }, { E("first writ", { isOnScreen = true, wanted = true, shown = false }) })
 Rules("EV1", { E("reward box", { opens = true, number = 1, itemId = 1, quest = "q", isOpened = true }), E("reward box", { opens = true, number = 2,
     itemId = 2, quest = "q", isOpened = true, name = "b" }) }, { E("reward box", { opens = true, number = 1, itemId = 1, quest = "q", isOpened = true }),
@@ -583,8 +589,15 @@ local pipe = io.popen("luajit ../addontestlog/report.lua tests/rules.lua tests/s
 local report = pipe:read("*a")
 pipe:close()
 os.remove("tests/saved.tmp")
-Check("it judges this addon", report:find("WritCrafter: 1 sessions", 1, true) ~= nil and report:find("PASSED (1)", 1, true) ~= nil)
+Check("it judges this addon", report:find("WritCrafter: 1 sessions", 1, true) ~= nil and report:find("PASSED (2)", 1, true) ~= nil)   -- ST0 and ST1
 
+
+-- Every game constant asked for is one the game has (tests\constants.lua).
+print("\nGame constants")
+local unknown = {}
+for name in pairs(Game.unknownConstants) do unknown[#unknown + 1] = name end
+table.sort(unknown)
+Check("every one used is in tests\\constants.lua" .. (#unknown > 0 and ": not " .. table.concat(unknown, ", ") or ""), #unknown, 0)
 
 print(failures == 0 and "\nAll passed" or "\n" .. failures .. " FAILED")
 os.exit(failures == 0 and 0 or 1)
