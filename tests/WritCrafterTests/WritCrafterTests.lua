@@ -581,7 +581,17 @@ end
 
 local function OnTalk()
     local optionCount = GetChatterOptionCount() or 0
-    if talk and talk.with == TalkingTo() then return end -- another page of the same one
+    -- Until it ends, every page is the same talk. A Rolis talk's end was never seen in the game, so a page
+    -- seemed to start a new talk; pages naming someone else are counted (otherPages) to show what it was.
+    if talk then
+        if TalkingTo() ~= talk.with and round and talk.isRolis then
+            round.otherPages = (round.otherPages or 0) + 1
+            round.otherName = TalkingTo()
+        end
+        return
+    end
+    -- WritCrafter may end the conversation while this page is still being announced: no talk then.
+    if GetInteractionType() == INTERACTION_NONE then return end
     talk = { with = TalkingTo(), isRolis = IsAtRolis(), added = 0, done = 0, offered = 0 }
     local turnIns = 0 -- the writs the game says are ready: Rolis offers one "I've finished the ... job" for each
     for i = 1, optionCount do
@@ -706,7 +716,10 @@ end
 local function WatchTalks()
     On(EVENT_CHATTER_BEGIN, "Talk", OnTalk)
     On(EVENT_CHATTER_END, "TalkEnded", OnTalkEnded)
-    On(EVENT_PLAYER_DEACTIVATED, "RoundAtUnload", function() if round then FinishRound(round) end end)
+    On(EVENT_PLAYER_DEACTIVATED, "RoundAtUnload", function()
+        talk = nil
+        if round then FinishRound(round) end
+    end)
     On(EVENT_QUEST_COMPLETE_DIALOG, "FinishDialog", OnFinishDialog)
     On(EVENT_QUEST_COMPLETE, "QuestDone", OnQuestDone)
     On(EVENT_QUEST_ADDED, "QuestAdded", OnQuestAdded)

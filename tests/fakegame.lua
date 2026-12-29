@@ -416,6 +416,13 @@ function Game.Talk(to)
     unit, Game.interaction = to, INTERACTION_CONVERSATION
     ShowPage()
 end
+-- A page of the same conversation that names someone else (or no one), as seen at Rolis in the game.
+function Game.OtherPage(name)
+    local was = unit.name
+    unit.name = name
+    Game.Fire(EVENT_CHATTER_BEGIN, #options)
+    unit.name = was
+end
 function EndInteraction()
     if not unit then return end
     unit, options, Game.interaction = nil, {}, INTERACTION_NONE

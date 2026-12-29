@@ -248,6 +248,24 @@ Passes("MW2") Passes("MW3") Passes("AX5")
 
 NoMistakes("Rolis")
 
+-- In the game a Rolis talk can show a page naming someone else; it's still the same talk, and its end is
+-- what ties the next writs accepted to the round.
+print("  a page naming someone else during a Rolis talk")
+WC = Login()
+Game.Put(BAG_BACKPACK, STEW, 40)
+stack = Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+Game.bags[BAG_BACKPACK][stack].count = 2
+Game.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, stack, false, 0, 0, 2)
+WC.Rolis.AcceptCrafted(true)
+Game.Wait(4)
+Game.Talk(ROLIS)
+Game.OtherPage("")
+Game.Wait(6)
+Check("handed in, next one accepted", GetSlotStackSize(BAG_BACKPACK, stack), 0)
+Game.Wait(28)
+Passes("MW3")
+NoMistakes("Rolis, page naming someone else")
+
 -- Reward boxes and writ accepting both use items, one at a time (WC.ItemUse), and neither works during a conversation.
 print("  boxes, writs and conversations at the same time")
 WC = Login()
@@ -581,6 +599,8 @@ local function Round(changes)
 end
 Rules("MW2", { Round() }, { Round({ done = 1 }) })
 Rules("MW3", { Round() }, { Round({ accepted = 0 }) })
+Rules("MW3", { Round({ isCut = true }) })
+Check("MW3: cut short before anything was accepted", tostring((Judge("MW3", { Round({ isCut = true, accepted = 0 }) }))), "nil")
 Rules("MW4", { E("master writ accepted", { quest = "A", details = "1/2", ms = 10 }),
         Round({ startedMs = 20, details = { { quest = "A", isCrafted = true, details = "1/2" } } }) },
     { E("master writ accepted", { quest = "A", details = "1/2", ms = 10 }),

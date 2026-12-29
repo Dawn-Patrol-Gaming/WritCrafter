@@ -162,7 +162,9 @@ local more = {
         if seen > 0 then return true, seen .. " crafted quests kept their details" end
     end },
     { id = "MW3", what = "Rolis: the next writs are accepted afterwards", Check = function(session)
-        return Every(session, "rolis", function(d) return d.acceptsNext and d.done > 0 and (d.acceptable or 0) > 0 and not d.isCut end,
+        -- A round cut short by the next talk is only judged if it had already accepted something: the
+        -- accepting may simply not have finished.
+        return Every(session, "rolis", function(d) return d.acceptsNext and d.done > 0 and (d.acceptable or 0) > 0 and (not d.isCut or d.accepted > 0) end,
             function(d) return d.accepted > 0 end, function(d) return d.acceptable .. " could be accepted, none was" end)
     end },
     { id = "AX5", what = "A stack of the same writ is accepted one at a time", Check = function(session)
