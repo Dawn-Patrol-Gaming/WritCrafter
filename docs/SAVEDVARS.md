@@ -213,6 +213,7 @@ This Character Only again brings them back.
 | Key | Owner | Format | Meaning | Forgotten |
 |---|---|---|---|---|
 | `queue` | `Engine/Queue.lua` | `[uid] = { link, override }` | Sealed master writs you queued (right-click or queue window). `override = true` when queued although your settings reject it; stations craft it anyway | When unqueued or the writ is used; entries whose link no longer parses are dropped |
+| `craftedFor` | `Core/Reservations.lua` | `[uid] = true` | Sealed writs a station finished crafting for. They keep their items like queued writs, so a crafted writ leaving the queue doesn't hand its items to an identical queued one | When the writ is no longer in the backpack or bank |
 | `mimic` | `Core/Policy.lua` | `[writLink] = true/false` | A writ's own Mimic choice from the queue window. Keyed by link, so identical writs share it. Missing = follow the `mimic` setting | When no writ with that link is left in this character's bags or the bank |
 | `acceptedWrits` | `Writs/Master.lua` | `[quest name] = { info, required }` | Details of accepted master writ quests, kept because the craft task leaves the journal once done and the details with it. One per quest name: only one master writ of each kind can be accepted | When the quest is turned in or abandoned |
 

@@ -33,8 +33,9 @@ local function CraftMaster(writ, status)
     if not (listIndex and recipeIndex) then
         return false, zo_strformat(WRITCRAFTER_REASON_UNKNOWN_ITEM, writ.resultId)
     end
-    if not WC.Reservations.Matches(GetRecipeResultItemLink(listIndex, recipeIndex), writ) then
-        return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
+    local resultLink = GetRecipeResultItemLink(listIndex, recipeIndex)
+    if not WC.Reservations.Matches(resultLink, writ) then
+        return false, zo_strformat(WRITCRAFTER_CRAFT_WRONG_ITEM, writ.link, resultLink)
     end
     return CraftRecipe(listIndex, recipeIndex, status.required - status.have)
 end

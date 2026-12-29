@@ -321,13 +321,23 @@ local function Rebuild()
         end)
     end
 
-    -- Sealed writs: queued ones first, so when two writs ask for the same thing the items go to
-    -- the one being crafted for (otherwise a station crafts for the queued writ, the items land
-    -- on its unqueued twin, and the queued one never shows progress); then those in the backpack
-    -- before the bank, in bag order.
+    -- Sealed writs: queued ones and those already crafted for first, so when two writs ask for
+    -- the same thing the items go to the one they were crafted for (otherwise a station crafts
+    -- for the queued writ and the items land on its unqueued twin; and a crafted writ leaving
+    -- the queue would hand its items to a queued twin, so neither got crafted twice); then
+    -- those in the backpack before the bank, in bag order.
+    local keptFor, present = WC.character.craftedFor, {}
     for index, entry in ipairs(writs) do
         entry.order = index
-        entry.queued = WC.Queue.Has(entry.uid)
+        entry.queued = WC.Queue.Has(entry.uid) or keptFor[entry.uid] == true
+        present[entry.uid] = true
+    end
+    if #writs > 0 then   -- (bags not read yet: keep the marks)
+        for uid in pairs(keptFor) do
+            if not present[uid] then
+                keptFor[uid] = nil   -- accepted, sold or stored out of reach
+            end
+        end
     end
     table.sort(writs, function(a, b)
         if a.queued ~= b.queued then
@@ -444,6 +454,7 @@ local function OnBagChanged(bagId, slotIndex)
 end
 
 function Reservations.Init()
+    WC.character.craftedFor = WC.character.craftedFor or {}   -- [uid] = true: see Rebuild
     WC.Inventory.AddListener(OnBagChanged)
     -- Accepting, turning in or abandoning a master writ changes which items are claimed.
     -- The craft task leaves the journal once done, so its details are read (and remembered by
@@ -481,6 +492,11 @@ end
 -- Settings and knowledge changes: always re-match.
 function Reservations.Invalidate()
     dirty = true
+end
+
+-- A writ the station has finished crafting for keeps its items once it leaves the queue.
+function Reservations.KeepFor(uid)
+    WC.character.craftedFor[uid] = true
 end
 
 -- Crafting status of one sealed writ, or nil if it isn't in a scanned bag.

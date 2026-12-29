@@ -211,7 +211,11 @@ local more = {
             function() return "no banner" end)
     end },
     { id = "SK9", what = "Ranks below 4 show no banner", Check = function(session)
-        return Every(session, "rank up", function(d) return d.rank < 4 and (d.stops ~= nil or d.tells ~= nil) end,
+        -- One turn-in can raise several skills at once; a lower rank beside a rank 4 sees that one's banner.
+        local function BesideRank4(d)
+            return session:First("rank up", function(other) return other.rank >= 4 and math.abs(other.at - d.at) < 3 end) ~= nil
+        end
+        return Every(session, "rank up", function(d) return d.rank < 4 and (d.stops ~= nil or d.tells ~= nil) and not BesideRank4(d) end,
             function(d) return not IsSkillBanner(d) end, function(d) return "rank " .. d.rank .. ": " .. tostring(d.banner) end)
     end },
 

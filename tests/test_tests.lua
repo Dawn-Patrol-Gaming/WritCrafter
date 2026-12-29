@@ -266,6 +266,49 @@ Game.Wait(28)
 Passes("MW3")
 NoMistakes("Rolis, page naming someone else")
 
+-- Two sealed writs asking for the same thing (in the game they don't stack: their links differ in other fields).
+print("  two identical writs, both queued")
+WC = Login()
+Game.Put(BAG_VIRTUAL, MEAT, 50)
+local twins = {}
+for i = 1, 2 do
+    local slot = Game.Put(BAG_BACKPACK, WRIT, 1, STEW)
+    twins[i] = WC.Util.UniqueId(BAG_BACKPACK, slot)
+    WC.Queue.Add(twins[i], Game.Link(WRIT, STEW))
+end
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(12)
+Check("enough stew for both", GetItemLinkStacks(Game.Link(STEW)) >= 16, true)
+Check("  both are crafted", tostring(WC.Reservations.GetWritStatus(twins[1]).crafted) .. " " .. tostring(WC.Reservations.GetWritStatus(twins[2]).crafted), "true true")
+Game.CloseStation()
+Game.Wait(2)
+
+-- The game predicts no glyph while one of its runes isn't translated yet; the first craft translates it.
+print("  enchanting with a rune not translated yet")
+WC = Login()
+local JEHADE, DENIMA, KUTA, FEAT_GLYPH, ENCHANTING_WRIT = 64508, 45836, 45854, 45871, 51
+Game.items[JEHADE] = { name = "Jehade", type = ITEMTYPE_ENCHANTING_RUNE_POTENCY }
+Game.items[DENIMA] = { name = "Denima", type = ITEMTYPE_ENCHANTING_RUNE_ESSENCE }
+Game.items[KUTA] = { name = "Kuta", type = ITEMTYPE_ENCHANTING_RUNE_ASPECT }
+Game.items[FEAT_GLYPH] = { name = "Superb Glyph of Reduce Feat Cost", type = ITEMTYPE_GLYPH_JEWELRY, quality = 5 }
+Game.items[ENCHANTING_WRIT] = { name = "Sealed Enchanter Writ", type = ITEMTYPE_MASTER_WRIT,
+    icon = "/esoui/art/icons/master_writ_enchanting.dds", text = "Craft 1 Superb Glyph of Reduce Feat Cost" }
+Game.glyphs[JEHADE .. ":" .. DENIMA .. ":" .. KUTA] = FEAT_GLYPH
+Game.knownRunes = { [JEHADE] = true, [KUTA] = true }
+for _, rune in ipairs({ JEHADE, DENIMA, KUTA }) do Game.Put(BAG_VIRTUAL, rune, 5) end
+local writSlot = Game.Put(BAG_BACKPACK, ENCHANTING_WRIT, 1, 1)
+Game.bags[BAG_BACKPACK][writSlot].link = "|H1:item:" .. ENCHANTING_WRIT .. ":0:0:0:0:0:" .. FEAT_GLYPH .. ":207:5:0:0:0:0:0:0:0:0:0:0:0:0:0:0|h|h"
+Game.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, writSlot, false, 0, 0, 1)
+local glyphWrit = WC.Util.UniqueId(BAG_BACKPACK, writSlot)
+WC.Queue.Add(glyphWrit, GetItemLink(BAG_BACKPACK, writSlot), true)   -- Kuta is on the shipped list: queued anyway
+Game.OpenStation(CRAFTING_TYPE_ENCHANTING)
+Game.Wait(8)
+Check("the glyph is made, and Denima is now known", GetItemLinkStacks(Game.Link(FEAT_GLYPH)) .. " " .. tostring(IsRuneKnown(DENIMA)), "1 true")
+Check("  the writ counts as crafted", tostring(WC.Reservations.GetWritStatus(glyphWrit).crafted), "true")
+Check("  no complaint", Said("doesn't match the writ"), false)
+Game.CloseStation()
+Game.Wait(2)
+
 -- Reward boxes and writ accepting both use items, one at a time (WC.ItemUse), and neither works during a conversation.
 print("  boxes, writs and conversations at the same time")
 WC = Login()
@@ -628,6 +671,12 @@ Rules("SK1", { Rank({}) }, { Rank({ noBanner = true }) })
 Rules("SK7", { Rank({ notices = false, noBanner = true }) }, { Rank({ notices = false }) })
 Rules("SK8", { Rank({ during = "daily", tells = true }) }, { Rank({ during = "daily", tells = true, noBanner = true }) })
 Rules("SK9", { Rank({ rank = 3, noBanner = true }) }, { Rank({ rank = 3 }) })
+-- One turn-in can raise several skills at once: a rank 3 beside a rank 4 sees the rank 4's banner.
+local together = Rank({ rank = 3 })
+together.t = 5
+local four = Rank({})
+four.t = 5
+Check("SK9: a rank 3 beside a rank 4 isn't judged", tostring((Judge("SK9", { together, four }))), "nil")
 local function Paid(changes)
     local d = { crafting = 1, other = 0, gold = 362, vouchers = 6, countedGold = 362, countedVouchers = 6, goldAction = "deposit", voucherAction = "deposit" }
     for name, value in pairs(changes or {}) do d[name] = value end

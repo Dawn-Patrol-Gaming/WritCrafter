@@ -540,6 +540,40 @@ function CraftProvisionerItem(_, i, times)
         Game.Fire(EVENT_CRAFT_COMPLETED, station)
     end, 1000)
 end
+-- Enchanting: three runes make a glyph (Game.glyphs["potency:essence:aspect"] = glyph). Like the game, it
+-- predicts the glyph only once all three runes are known; crafting with a rune translates it.
+Game.glyphs, Game.knownRunes = {}, {}
+local function RuneIds(pB, pS, eB, eS, aB, aS) return GetItemId(pB, pS), GetItemId(eB, eS), GetItemId(aB, aS) end
+function IsRuneKnown(itemId) return Game.knownRunes[itemId] == true end
+function AreAllEnchantingRunesKnown(...)
+    local p, e, a = RuneIds(...)
+    return IsRuneKnown(p) and IsRuneKnown(e) and IsRuneKnown(a)
+end
+function GetEnchantingResultingItemLink(...)
+    local p, e, a = RuneIds(...)
+    local glyph = Game.glyphs[p .. ":" .. e .. ":" .. a]
+    return (AreAllEnchantingRunesKnown(...) and glyph) and Game.Link(glyph) or ""
+end
+function GetMaxIterationsPossibleForEnchantingItem(pB, pS, eB, eS, aB, aS)
+    local most = math.min(GetSlotStackSize(pB, pS), GetSlotStackSize(eB, eS), GetSlotStackSize(aB, aS))
+    return most, most == 0 and 7 or 0
+end
+function GetRunestoneSoundInfo() return "", 0 end
+function CraftEnchantingItem(pB, pS, eB, eS, aB, aS, times)
+    local p, e, a = RuneIds(pB, pS, eB, eS, aB, aS)
+    isCrafting = true
+    zo_callLater(function()
+        isCrafting = false
+        for _, itemId in ipairs({ p, e, a }) do
+            Game.TakeItem(itemId, times)
+            Game.knownRunes[itemId] = true
+        end
+        local glyph = Game.glyphs[p .. ":" .. e .. ":" .. a]
+        if glyph then Game.Put(BAG_BACKPACK, glyph, times) end
+        Game.UpdateTasks()
+        Game.Fire(EVENT_CRAFT_COMPLETED, station)
+    end, 1000)
+end
 local toDeconstruct = {}
 function PrepareDeconstructMessage() toDeconstruct = {} end
 function AddItemToDeconstructMessage(bagId, slotIndex, count) toDeconstruct[#toDeconstruct + 1] = { bagId, slotIndex, count } return true end

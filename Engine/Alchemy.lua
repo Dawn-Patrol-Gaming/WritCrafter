@@ -50,6 +50,9 @@ local function CraftAlchemy(writ, status)
             undiscovered = undiscovered or WC.Data.Alchemy.UndiscoveredTraits(itemId) > 0
         end
         if not undiscovered or (predicted and prospective == PROSPECTIVE_ALCHEMY_RESULT_KNOWN) then
+            if predicted then
+                return false, zo_strformat(WRITCRAFTER_CRAFT_WRONG_ITEM, writ.link, resultLink)
+            end
             return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
         end
         WC.Log.Debug("Alchemy: undiscovered traits, the game's prediction is %s; one batch on the reagent table",

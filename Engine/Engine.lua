@@ -168,13 +168,15 @@ end
 -- a list of { itemId = id } or { name = text }, each with an optional total count.
 -- needed (optional): how many the writ still needed; anything above it is extra (skills make
 -- several potions or dishes per craft), handed to the Extra Crafted Items reward action.
-function Engine.SayCrafting(count, resultLink, materials, needed)
-    -- No link when the game can't predict the item (alchemy with undiscovered traits).
+-- unpredicted (optional): what to call the item when the game can't predict it.
+function Engine.SayCrafting(count, resultLink, materials, needed, unpredicted)
+    -- No link when the game can't predict the item (alchemy with undiscovered traits, enchanting
+    -- with a rune not translated yet).
     local predicted = resultLink and resultLink ~= ""
     if needed and count > needed and predicted then
         WC.Rewards.ExpectExtra(resultLink, count - needed)
     end
-    local itemName = predicted and GetItemLinkName(resultLink) or GetString(WRITCRAFTER_CRAFT_UNPREDICTED)
+    local itemName = predicted and GetItemLinkName(resultLink) or unpredicted or GetString(WRITCRAFTER_CRAFT_UNPREDICTED)
     local parts = {}
     for _, material in ipairs(materials or {}) do
         local name = material.name
@@ -499,7 +501,10 @@ local function MasterJobs(skill)
                 Craft = function()
                     return CraftWrit(writ, Status(), skill)
                 end,
-                OnDone = function() WC.Queue.Remove(uid) end,
+                OnDone = function()
+                    WC.Reservations.KeepFor(uid)
+                    WC.Queue.Remove(uid)
+                end,
                 OnGone = function()
                     -- Accepting the writ uses it up; its quest is then crafted as an accepted writ.
                     local accepted = false

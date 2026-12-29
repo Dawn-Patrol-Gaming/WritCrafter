@@ -54,14 +54,21 @@ local function CraftEnchanting(writ, status)
     end
     local pBag, pSlot, eBag, eSlot, aBag, aSlot = unpack(slots)
 
-    local resultLink = GetEnchantingResultingItemLink(pBag, pSlot, eBag, eSlot, aBag, aSlot)
-    if not resultLink or resultLink == "" or not WC.Reservations.Matches(resultLink, writ) then
-        return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
+    -- The game predicts no glyph until all three runes are translated. Then the writ's own runes
+    -- are trusted for one craft, which translates them; a craft that doesn't make the writ's glyph
+    -- shows as no progress on the writ.
+    local known = AreAllEnchantingRunesKnown(pBag, pSlot, eBag, eSlot, aBag, aSlot)
+    local resultLink = GetEnchantingResultingItemLink(pBag, pSlot, eBag, eSlot, aBag, aSlot) or ""
+    if resultLink == "" then
+        if known then
+            return false, GetString(WRITCRAFTER_CRAFT_WRONG_RESULT)
+        end
+    elseif not WC.Reservations.Matches(resultLink, writ) then
+        return false, zo_strformat(WRITCRAFTER_CRAFT_WRONG_ITEM, writ.link, resultLink)
     end
 
     local maxIterations, result = GetMaxIterationsPossibleForEnchantingItem(pBag, pSlot, eBag, eSlot, aBag, aSlot)
-    local iterations, reason = WC.Engine.Batches(status.required - status.have, maxIterations, result,
-        AreAllEnchantingRunesKnown(pBag, pSlot, eBag, eSlot, aBag, aSlot))
+    local iterations, reason = WC.Engine.Batches(status.required - status.have, maxIterations, result, known)
     if not iterations then
         return false, reason
     end
@@ -70,7 +77,7 @@ local function CraftEnchanting(writ, status)
         { itemId = potency, count = iterations },
         { itemId = glyph.essence, count = iterations },
         { itemId = aspect, count = iterations },
-    })
+    }, nil, GetString(WRITCRAFTER_CRAFT_UNTRANSLATED))
     RuneSounds(pBag, pSlot, eBag, eSlot, aBag, aSlot)
     CraftEnchantingItem(pBag, pSlot, eBag, eSlot, aBag, aSlot, iterations)
     return true
