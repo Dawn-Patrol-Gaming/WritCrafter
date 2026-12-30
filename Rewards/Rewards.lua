@@ -245,50 +245,25 @@ Rewards.Apply = Apply
 
 -- Extra crafted items ----------------------------------------------------------------------------
 
-local EXTRA_WINDOW_MS = 15000   -- the crafted items land within this long of the craft starting
-local expected = {}             -- { itemId, link, quantity, untilMs }
-
--- Called by the crafting code: this craft makes `quantity` more of resultLink than the writ needs.
-function Rewards.ExpectExtra(resultLink, quantity)
-    if Rewards.ActionFor("extras") == Rewards.LEAVE or quantity <= 0 then
+-- A craft made `quantity` more of `link` than its writ needed, and they landed in this backpack
+-- slot (WC.Engine watches what its crafts make): remembered for the bank or a merchant.
+function Rewards.AddExtra(slotIndex, quantity, link)
+    local action = Rewards.ActionFor("extras")
+    if action == Rewards.LEAVE then
         return
     end
-    expected[#expected + 1] = { itemId = GetItemLinkItemId(resultLink), link = resultLink, quantity = quantity,
-        untilMs = GetFrameTimeMilliseconds() + EXTRA_WINDOW_MS }
-end
-
--- Crafted items landed in the backpack: if extras were expected for them, remember those for the
--- bank or a merchant. Returns true when it was such an item.
-function Rewards.TakeExtra(slotIndex, stackCountChange)
-    if #expected == 0 then
-        return false
+    local todo = State().rewardTodo
+    local uid = Uid(BAG_BACKPACK, slotIndex)
+    local entry = todo[uid]
+    if entry and entry.action == action and entry.extra then
+        entry.quantity = entry.quantity + quantity
+    else
+        todo[uid] = { action = action, quantity = quantity, link = link, extra = true }
     end
-    local now = GetFrameTimeMilliseconds()
-    local itemId = GetItemId(BAG_BACKPACK, slotIndex)
-    for index = #expected, 1, -1 do
-        local extra = expected[index]
-        if now > extra.untilMs then
-            table.remove(expected, index)
-        elseif extra.itemId == itemId then
-            table.remove(expected, index)
-            local quantity = zo_min(extra.quantity, stackCountChange)
-            local action = Rewards.ActionFor("extras")
-            local todo = State().rewardTodo
-            local uid = Uid(BAG_BACKPACK, slotIndex)
-            local entry = todo[uid]
-            if entry and entry.action == action and entry.extra then
-                entry.quantity = entry.quantity + quantity
-            else
-                todo[uid] = { action = action, quantity = quantity, link = extra.link, extra = true }
-            end
-            if WC.settings.rewardSummary then
-                local stringId = action == Rewards.DEPOSIT and WRITCRAFTER_REWARD_DID_DEPOSIT or WRITCRAFTER_REWARD_DID_SELL
-                Say(WRITCRAFTER_REWARD_EXTRA, quantity, extra.link, GetString(stringId))
-            end
-            return true
-        end
+    if WC.settings.rewardSummary then
+        local stringId = action == Rewards.DEPOSIT and WRITCRAFTER_REWARD_DID_DEPOSIT or WRITCRAFTER_REWARD_DID_SELL
+        Say(WRITCRAFTER_REWARD_EXTRA, quantity, link, GetString(stringId))
     end
-    return false
 end
 
 -- Backpack slots by unique ID: [uid] = slotIndex, read in one pass, so looking up every waiting

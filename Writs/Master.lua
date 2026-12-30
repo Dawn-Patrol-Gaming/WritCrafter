@@ -308,20 +308,18 @@ function Master.Accepted()
     if acceptedList and acceptedGeneration == generation then
         return acceptedList
     end
-    local saved = WC.character.acceptedWrits or {}
-    WC.character.acceptedWrits = saved
+    local saved = WC.character.acceptedWrits
     local craftTasks = {}
     for _, condition in ipairs(WC.Daily.Conditions(true)) do
         if condition.writ then
             craftTasks[condition.quest] = condition
         end
     end
-    local list, added = {}, false
+    local list = {}
     for _, entry in ipairs(WC.Daily.Quests()) do
         local quest, questIndex = entry.quest, entry.questIndex
         local condition = craftTasks[quest]
         if condition then
-            added = added or not saved[quest]
             saved[quest] = { info = condition.info, required = condition.max }
         elseif not saved[quest] and not searched[quest] then
             -- Accepted before WritCrafter remembered it: a finished task may still carry the
@@ -335,7 +333,6 @@ function Master.Accepted()
                         local required = (max and max > 0) and max or 1
                         if FromInfo(info, required) then
                             saved[quest] = { info = info, required = required }
-                            added = true
                         end
                     end
                 end
@@ -349,21 +346,25 @@ function Master.Accepted()
             list[#list + 1] = { quest = quest, questIndex = questIndex, writ = writ, condition = condition }
         end
     end
-    if added then
-        WC.Daily.MasterQuestsChanged()
-    end
     acceptedList, acceptedGeneration = list, generation
     return list
 end
 
+-- Whether a crafting quest (by the name WC.Daily knows it by) is an accepted master writ, a charity
+-- quest included. Everything that tells daily writs from master writs asks this.
+function Master.IsAcceptedQuest(quest)
+    Master.Accepted()
+    return WC.character.acceptedWrits[quest] ~= nil
+end
+
 -- Turned in or abandoned: forget it. A new quest may be looked for again.
-function Master.OnJournalChanged(event, ...)
+local function OnJournalChanged(event, ...)
     if event == EVENT_QUEST_REMOVED then
         -- Quests sharing this name were known by tagged names ("Name #1a2b", see WC.Daily): forget
         -- those too. One still in the journal is looked for again under the name it has now.
         local questName = select(3, ...)
         local prefix = questName .. " #"
-        for _, list in ipairs({ WC.character.acceptedWrits or {}, searched }) do
+        for _, list in ipairs({ WC.character.acceptedWrits, searched }) do
             for key in pairs(list) do
                 if key == questName or key:sub(1, #prefix) == prefix then
                     list[key] = nil
@@ -373,4 +374,9 @@ function Master.OnJournalChanged(event, ...)
     elseif event == EVENT_QUEST_ADDED then
         ZO_ClearTable(searched)
     end
+end
+
+function Master.Init()
+    WC.character.acceptedWrits = WC.character.acceptedWrits or {}
+    WC.Daily.OnJournalChanged(OnJournalChanged)
 end

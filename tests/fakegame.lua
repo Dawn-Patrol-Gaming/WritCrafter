@@ -123,8 +123,27 @@ function ZO_DeepTableCopy(from)
     for key, value in pairs(from) do copy[key] = type(value) == "table" and ZO_DeepTableCopy(value) or value end
     return copy
 end
-function ZO_PreHook() end
-function SecurePostHook() end
+-- Hooks on global functions run, as in the game (the accept guard watches writ use through them); hooks on objects don't.
+-- Each login starts from the unhooked functions.
+local unhooked = {}   -- [name] = the function before any hook, or false
+local function Unhooked(name)
+    if unhooked[name] == nil then unhooked[name] = _G[name] or false end
+    return _G[name] or function() end
+end
+function ZO_PreHook(name, hook)
+    if type(name) ~= "string" then return end
+    local original = Unhooked(name)
+    _G[name] = function(...) if hook(...) then return end return original(...) end
+end
+function SecurePostHook(name, hook)
+    if type(name) ~= "string" then return end
+    local original = Unhooked(name)
+    _G[name] = function(...)
+        local results = { original(...) }
+        hook(...)
+        return unpack(results)
+    end
+end
 function PlaySound() end
 ZO_QueuedSoundPlayer = { New = function() return setmetatable({}, { __index = function() return function() end end }) end }
 function GetCVar() return "en" end
@@ -148,7 +167,8 @@ function Game.NewControl(name, controlType, rect)
     return control
 end
 for _, name in ipairs({ "SetDrawTier", "SetDrawLayer", "SetMouseEnabled", "SetDimensions", "SetAnchor", "SetFont", "SetColor",
-    "SetHorizontalAlignment", "SetDimensionConstraints" }) do Control[name] = function() end end
+    "SetHorizontalAlignment", "SetDimensionConstraints", "SetMovable", "SetClampedToScreen", "ClearAnchors", "SetHandler",
+    "SetAnchorFill", "SetAlpha", "SetTexture" }) do Control[name] = function() end end
 function Control:GetName() return self.name end
 function Control:SetHidden(hidden) self.hidden = hidden end
 function Control:IsHidden() return self.hidden == true end
@@ -168,7 +188,11 @@ function Control:GetHeight() return self.rect[4] - self.rect[2] end
 WINDOW_MANAGER = {
     CreateTopLevelWindow = function(_, name) return Game.NewControl(name) end,
     CreateControl = function(_, name, _, controlType) return Game.NewControl(name, controlType) end,
+    CreateControlFromVirtual = function(_, name) return Game.NewControl(name) end,
 }
+ZO_SimpleSceneFragment = { New = function() return {} end }
+HUD_SCENE = { AddFragment = function() end }
+HUD_UI_SCENE = HUD_SCENE
 GuiRoot = Game.NewControl(nil, nil, { 0, 0, 1920, 1080 })
 
 -- Items and bags ---------------------------------------------------------------------------------------------
@@ -278,7 +302,8 @@ function Game.TakeItem(itemId, count)
         end
     end
 end
-function IsProtectedFunction() return false end
+function IsProtectedFunction(name) return name == "UseItem" end
+function CallSecureProtected(name, ...) return _G[name](...) end
 function RequestMoveItem(fromBag, fromSlot, toBag, toSlot, count)
     zo_callLater(function()
         local slot = Slot(fromBag, fromSlot)
@@ -335,6 +360,7 @@ function Game.UpdateTasks()
         Game.Fire(EVENT_QUEST_CONDITION_COUNTER_CHANGED, index, quest.name)
     end
 end
+function GetJournalQuestIsComplete() return false end   -- (its delivery is still a task)
 function IsValidQuestIndex(index) return Game.quests[index] ~= nil end
 function GetNumJournalQuests() local count = 0 for _ in pairs(Game.quests) do count = count + 1 end return count end
 function GetJournalQuestType(index) return Game.quests[index] and Game.quests[index].type end
@@ -391,6 +417,7 @@ end
 
 -- unit: { name, isObject, offers = { quests } }: a writ board, a crate or Rolis.
 local unit, options, offered, finishing = nil, {}, nil, nil
+local offeredBy   -- { bagId, slotIndex } of the sealed writ whose quest is on offer: used up only once it's accepted
 Game.interaction = INTERACTION_NONE
 function GetInteractionType() return Game.interaction end
 function GetUnitName(who) if who == "player" then return "Tester" end return unit and unit.name or "" end
@@ -444,9 +471,10 @@ function SelectChatterOption(i)
 end
 function ResetChatter() end
 function AcceptOfferedQuest()
-    local quest = offered
-    offered = nil
+    local quest, writ = offered, offeredBy
+    offered, offeredBy = nil, nil
     zo_callLater(function()
+        if writ then Game.Take(writ[1], writ[2], 1) end
         for i, other in ipairs(unit and unit.offers or {}) do if other == quest then table.remove(unit.offers, i) break end end
         Game.AddQuest(quest)
         if unit then ShowPage() end
@@ -471,9 +499,8 @@ function UseItem(bagId, slotIndex)
             Game.Fire(EVENT_LOOT_UPDATED)
         elseif item.gives then
             for _, quest in pairs(Game.quests) do if quest.name == item.gives.name then return end end -- one of each at a time
-            local writ = slotIndex
             offered = ZO_DeepTableCopy(item.gives)
-            Game.Take(bagId, writ, 1)
+            offeredBy = { bagId, slotIndex }
             Game.Fire(EVENT_QUEST_OFFERED)
         end
     end, 100)
@@ -637,6 +664,7 @@ end
 -- WritCrafter itself, without its windows -------------------------------------------------------------------------------------
 
 function Game.Login(settings)
+    for name, original in pairs(unhooked) do _G[name] = original or nil end
     for i = #handlers, 1, -1 do handlers[i] = nil end
     for i = #timers, 1, -1 do timers[i] = nil end
     for name in pairs(updates) do updates[name] = nil end
@@ -652,9 +680,8 @@ function Game.Login(settings)
             WritCrafter.InventoryIcons = { OnWritItemsChanged = function() end, Refresh = function() end, BadgeFor = function(bagId, slotIndex)
                 return badge[GetItemId(bagId, slotIndex)]
             end }
-            WritCrafter.WritStatus = { MarkReady = function() end }
         end
-        if not path:match("^UI/") or path == "UI/Notices.lua" then
+        if not path:match("^UI/") or path == "UI/Notices.lua" or path == "UI/WritStatus.lua" then
             if not (path == "Core/Slash.lua" or path == "Main.lua" or path == "Core/Perf.lua" or path == "Core/CheckData.lua"
                 or path == "Core/Replaced.lua") then
                 assert(loadfile(path))()
@@ -666,8 +693,8 @@ function Game.Login(settings)
     WC.ExclusionsWindow = { OnPolicyChanged = function() end, Open = function() end }
     WC.Markers = { RefreshSoon = function() end, Refresh = function() end }
     Game.badge = badge
-    for _, name in ipairs({ "SavedVars", "Log", "ItemUse", "Inventory", "Price", "Rules", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
-        "Bank", "Rolis", "Skills", "Dialogs", "Rewards" }) do WC[name].Init() end
+    for _, name in ipairs({ "SavedVars", "Log", "ItemUse", "Inventory", "Price", "Rules", "Master", "Reservations", "Queue", "Engine", "Daily", "DailyItems",
+        "Bank", "Rolis", "Skills", "AcceptGuard", "Dialogs", "WritStatus", "Rewards" }) do WC[name].Init() end
     WC.Policy.ApplyShippedListOnce()   -- as Main.lua does after SavedVars.Init
     for name, value in pairs(settings or {}) do WC.settings[name] = value end
     return WC

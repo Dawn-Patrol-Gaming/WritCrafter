@@ -214,11 +214,6 @@ local function OnSlotUpdate(_, bagId, slotIndex, isNewItem, _, _, stackCountChan
             return
         end
     end
-    -- Extra crafted items (not from a box).
-    if not fromBox and bagId == BAG_BACKPACK and (stackCountChange or 0) > 0
-        and Rewards.TakeExtra(slotIndex, stackCountChange) then
-        return
-    end
     -- Items from the box being opened.
     if fromBox and (stackCountChange or 0) > 0 then
         local link = GetItemLink(bagId, slotIndex)

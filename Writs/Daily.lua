@@ -24,9 +24,6 @@ end
 
 -- [craftSkill] = { [conditionText] = plan or false }
 local resolved = {}
--- [quest name] = the craft whose resolver matched one of the quest's conditions. Each daily quest
--- is for one craft, so other crafts skip its conditions instead of searching them.
-local claims = {}
 
 -- The crafting quests in the journal, read once and kept until something can change them:
 -- a quest event, or a backpack change (conditions count what's in the backpack). Everything
@@ -119,13 +116,6 @@ function Daily.Invalidate()
     end
 end
 
--- A master writ quest was newly remembered: its tasks stop counting as daily ones.
-function Daily.MasterQuestsChanged()
-    if snapshot then
-        snapshot.daily = nil
-    end
-end
-
 -- Called with (event, ...) after the journal changed (quest added, removed, advanced or its
 -- progress changed, or the character entering the world), once the read has been forgotten.
 function Daily.OnJournalChanged(listener)
@@ -145,10 +135,9 @@ function Daily.Conditions(includeMaster)
         return s.conditions
     end
     if not s.daily then
-        local masterQuests = WC.character.acceptedWrits or {}
         local daily = {}
         for _, condition in ipairs(s.conditions) do
-            if not condition.master and not masterQuests[condition.quest] then
+            if not condition.master and not WC.Master.IsAcceptedQuest(condition.quest) then
                 daily[#daily + 1] = condition
             end
         end
@@ -183,6 +172,15 @@ end
 
 function Daily.HasAny()
     return #Snapshot().quests > 0
+end
+
+-- The craft of a daily writ quest, by the name it's known by here, or nil (also for a master writ,
+-- whose name can read like a daily one's).
+function Daily.DailyCraft(quest)
+    if WC.Master.IsAcceptedQuest(quest) then
+        return nil
+    end
+    return WC.Dialogs.WritCraft(quest)
 end
 
 -- Re-reads one condition by its text (quest indexes can shift as quests are finished).
@@ -237,9 +235,9 @@ function Daily.IsAlchemyQuest(condition)
 end
 
 local function Resolve(skill, condition)
-    -- A quest already known to be another craft's (claimed this session, or its name learned on an
-    -- earlier day) isn't searched by this craft.
-    local owner = claims[condition.quest] or WC.Dialogs.LearnedCraft(condition.quest)
+    -- Each daily quest is for one craft: one already known to be another craft's (its name learned
+    -- when that craft's search matched it) isn't searched by this craft.
+    local owner = WC.Dialogs.LearnedCraft(condition.quest)
     if owner and owner ~= skill then
         return nil
     end
@@ -250,11 +248,21 @@ local function Resolve(skill, condition)
         hit = resolver and resolver(condition) or false
         resolved[skill][condition.text] = hit
         if hit then
-            claims[condition.quest] = skill
             WC.Dialogs.LearnWritQuest(condition.quest, skill)   -- for writ boards and crates
         end
     end
     return hit or nil
+end
+
+-- Whether a daily quest still has a task this craft would make (or can't make). The test
+-- recorder asks it at each station visit.
+function Daily.HasCraftWork(skill, quest)
+    for _, condition in ipairs(Daily.Conditions()) do
+        if condition.quest == quest and condition.current < condition.max and Resolve(skill, condition) then
+            return true
+        end
+    end
+    return false
 end
 
 -- Drops the answers that failed (nothing found, or a material missing) from one craft's answers.
@@ -273,17 +281,6 @@ function Daily.ForgetFailures(skill)
     if resolved[skill] and retryFailures[skill] then
         DropFailures(resolved[skill])
     end
-end
-
--- Whether a daily quest still has a task this craft would make (or can't make), e.g. after a
--- station visit: none left means its crafting is done and it's waiting for delivery.
-function Daily.HasCraftWork(skill, quest)
-    for _, condition in ipairs(Daily.Conditions()) do
-        if condition.quest == quest and condition.current < condition.max and Resolve(skill, condition) then
-            return true
-        end
-    end
-    return false
 end
 
 local function DailyJobs(skill)
@@ -365,7 +362,6 @@ function Daily.Init()
     local function Forget()
         ZO_ClearTable(resolved)
         ZO_ClearTable(acquireCache)
-        ZO_ClearTable(claims)
     end
     EVENT_MANAGER:RegisterForEvent(WC.name .. "Daily", EVENT_QUEST_ADDED, Forget)
     -- A new recipe or style can make a writ item that wasn't found before: search again.

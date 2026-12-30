@@ -269,7 +269,7 @@ local function CraftDaily(condition, plan)
     local owned = OwnedReagents()
     local allowed = {}
     for _, itemId in ipairs(owned) do
-        if WC.Policy.IsReagentAllowed(itemId) then
+        if not WC.Policy.IsExcluded(itemId) then
             allowed[#allowed + 1] = itemId
         end
     end
@@ -316,7 +316,7 @@ local function CraftDaily(condition, plan)
         for _, pair in ipairs(PairsForEffects(owned, plan.effects)) do
             local excluded = {}
             for _, itemId in ipairs(pair) do
-                if not WC.Policy.IsReagentAllowed(itemId) and not seen[itemId] then
+                if WC.Policy.IsExcluded(itemId) and not seen[itemId] then
                     excluded[#excluded + 1] = itemId
                 end
             end

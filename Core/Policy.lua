@@ -27,87 +27,50 @@ local function OnShippedList(itemId)
     return WC.Data.PriceDefaults.EXPENSIVE[itemId] == true
 end
 
--- Excluded without the player's own mark: style materials by vendor, then (optionally) live
--- price vs the category ceiling.
-function Policy.IsExpensiveByDefault(itemId)
+-- Excluded by the rules alone, with no mark of yours: reagents unless they're overland plants;
+-- style materials unless an NPC sells them, whatever the price; and (with Re-Check Against Live
+-- Prices on) anything whose live price is over its category's ceiling.
+local function ExcludedByRule(itemId)
+    local reagent = WC.Data.Alchemy.REAGENTS[itemId]
+    if reagent and reagent.source ~= WC.Data.Alchemy.SOURCE_PLANT then
+        return true
+    end
     local link = WC.Inventory.GetLink(itemId)
-    -- Style materials: excluded unless an NPC sells them, whatever the price.
     if GetItemLinkItemType(link) == ITEMTYPE_STYLE_MATERIAL then
         return not WC.Data.PriceDefaults.IsVendorStyleMaterial(itemId)
     end
     local gold, ceiling = LivePrice(link)
-    if gold then
-        return gold > ceiling
-    end
-    return false
+    return gold ~= nil and gold > ceiling
 end
 
--- A player's own mark (in settings table `key`) wins over the default.
-local function Marked(key, itemId, Default)
-    local override = WC.settings[key][itemId]
-    if override ~= nil then
-        return override
-    end
-    return Default(itemId)
-end
-
--- Stores a mark only when it differs from the default, so later default changes still
--- reach items the player never touched.
-local function Mark(key, itemId, value, Default)
-    if value == Default(itemId) then
-        WC.settings[key][itemId] = nil
-    else
-        WC.settings[key][itemId] = value
-    end
-end
-
--- The too-expensive marks: how non-reagents are stored. Private: whether a material may be used is
--- asked of Policy.IsExcluded, the one switch the window and right-click menu show, for every material.
-local function IsExpensive(itemId)
-    return Marked("expensive", itemId, Policy.IsExpensiveByDefault)
-end
-
-local function SetExpensive(itemId, value)
-    Mark("expensive", itemId, value, Policy.IsExpensiveByDefault)
-end
-
--- By default only overland plants that aren't expensive are allowed. Reagents have one
--- switch, their own (see IsExcluded); the too-expensive marks don't apply to them.
-function Policy.IsReagentAllowedByDefault(itemId)
-    local reagent = WC.Data.Alchemy.REAGENTS[itemId]
-    return reagent ~= nil
-        and reagent.source == WC.Data.Alchemy.SOURCE_PLANT
-        and not Policy.IsExpensiveByDefault(itemId)
-end
-
--- A reagent's own checkbox has the final say.
-function Policy.IsReagentAllowed(itemId)
-    return Marked("reagents", itemId, Policy.IsReagentAllowedByDefault)
-end
-
-function Policy.SetReagentAllowed(itemId, value)
-    Mark("reagents", itemId, value, Policy.IsReagentAllowedByDefault)
-end
-
--- "Excluded from writs", the single switch the settings and right-click menu show for every
--- material. Reagents are stored as their allow list (inverted), everything else as the
--- too-expensive marks.
+-- "Excluded from writs", the one switch the exclusions window and right-click menu show for every
+-- material: your mark (settings.excluded) if you made one, else the rules.
 function Policy.IsExcluded(itemId)
-    if WC.Data.Alchemy.REAGENTS[itemId] then
-        return not Policy.IsReagentAllowed(itemId)
+    local mark = WC.settings.excluded[itemId]
+    if mark ~= nil then
+        return mark
     end
-    return IsExpensive(itemId)
+    return ExcludedByRule(itemId)
+end
+
+-- A mark is stored only when it differs from the rules, so later rule changes still reach items
+-- you never touched.
+function Policy.SetExcluded(itemId, value)
+    if value == ExcludedByRule(itemId) then
+        WC.settings.excluded[itemId] = nil
+    else
+        WC.settings.excluded[itemId] = value
+    end
 end
 
 -- Why a material is excluded, for what a writ says: "price" with its price and the ceiling when
 -- its live price over the ceiling is what excludes it (no mark of yours, Re-Check Against Live
--- Prices on); otherwise "excluded" (your mark, or the shipped defaults). nil: not excluded.
+-- Prices on); otherwise "excluded" (your mark, or the rules). nil: not excluded.
 function Policy.ExclusionReason(itemId)
     if not Policy.IsExcluded(itemId) then
         return nil
     end
-    local key = WC.Data.Alchemy.REAGENTS[itemId] and "reagents" or "expensive"
-    if WC.settings[key][itemId] == nil then
+    if WC.settings.excluded[itemId] == nil then
         local link = WC.Inventory.GetLink(itemId)
         local gold, ceiling = LivePrice(link)
         if gold and gold > ceiling and GetItemLinkItemType(link) ~= ITEMTYPE_STYLE_MATERIAL then
@@ -125,23 +88,9 @@ function Policy.BlocksAcquire(itemId)
     return Policy.IsExcluded(itemId) and not WC.settings.dailyAcquireExcluded
 end
 
--- What Reset puts a material back to: the rules above, plus the shipped list.
+-- What Reset puts a material back to: the rules, plus the shipped list.
 function Policy.IsExcludedByDefault(itemId)
-    if OnShippedList(itemId) then
-        return true
-    end
-    if WC.Data.Alchemy.REAGENTS[itemId] then
-        return not Policy.IsReagentAllowedByDefault(itemId)
-    end
-    return Policy.IsExpensiveByDefault(itemId)
-end
-
-function Policy.SetExcluded(itemId, value)
-    if WC.Data.Alchemy.REAGENTS[itemId] then
-        Policy.SetReagentAllowed(itemId, not value)
-    else
-        SetExpensive(itemId, value)
-    end
+    return OnShippedList(itemId) or ExcludedByRule(itemId)
 end
 
 -- New install: the shipped list's items start excluded (marks are only added where none exist).
@@ -151,12 +100,8 @@ function Policy.ApplyShippedListOnce()
         return
     end
     for itemId in pairs(WC.Data.PriceDefaults.EXPENSIVE) do
-        if WC.Data.Alchemy.REAGENTS[itemId] then
-            if settings.reagents[itemId] == nil then
-                settings.reagents[itemId] = false
-            end
-        elseif settings.expensive[itemId] == nil then
-            settings.expensive[itemId] = true
+        if settings.excluded[itemId] == nil then
+            settings.excluded[itemId] = true
         end
     end
     settings.shippedListApplied = true

@@ -105,7 +105,7 @@ function Solver.Choose(effects, stockOf)
     local Policy, Inventory = WC.Policy, WC.Inventory
     local allowed, stock = {}, {}
     for itemId in pairs(WC.Data.Alchemy.REAGENTS) do
-        allowed[itemId] = Policy.IsReagentAllowed(itemId)
+        allowed[itemId] = not Policy.IsExcluded(itemId)
         stock[itemId] = stockOf and stockOf(itemId) or Inventory.Usable(itemId)
     end
     -- Prices are only looked up to break ties.
@@ -157,8 +157,8 @@ function Solver.AnyAllowed(effects)
     end
     local Policy = WC.Policy
     for _, combo in ipairs(combos) do
-        if Policy.IsReagentAllowed(combo[1]) and Policy.IsReagentAllowed(combo[2])
-            and Policy.IsReagentAllowed(combo[3]) then
+        if not Policy.IsExcluded(combo[1]) and not Policy.IsExcluded(combo[2])
+            and not Policy.IsExcluded(combo[3]) then
             return true, true
         end
     end

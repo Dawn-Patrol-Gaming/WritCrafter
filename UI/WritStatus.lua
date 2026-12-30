@@ -57,9 +57,8 @@ end
 -- Each craft's daily writ status, and whether any daily writ is in the journal.
 local function Read()
     local result, any = {}, false
-    local masterQuests = WC.character.acceptedWrits or {}
     for _, entry in ipairs(WC.Daily.Quests()) do
-        local craft = not masterQuests[entry.quest] and WC.Dialogs.WritCraft(entry.quest)
+        local craft = WC.Daily.DailyCraft(entry.quest)
         if craft then
             local ready = Ready()[entry.quest] or GetJournalQuestIsComplete(entry.questIndex)
             result[craft] = ready and READY or TO_CRAFT
@@ -115,12 +114,6 @@ local function OnQuestComplete(_, questName, _, _, _, _, questType)
     RefreshSoon()
 end
 
--- Called by the crafting engine when a station visit leaves a daily writ with nothing to craft.
-function Status.MarkReady(quest)
-    Ready()[quest] = true
-    RefreshSoon()
-end
-
 -- A daily writ moving on to its next main step has everything crafted: it's ready to deliver
 -- (also when crafted by hand).
 local function OnJournalChanged(event, ...)
@@ -130,8 +123,7 @@ local function OnJournalChanged(event, ...)
             WC.Log.Debug(string.format("Quest advanced: %s, pushed %s, complete %s, main step changed %s",
                 tostring(questName), tostring(isPushed), tostring(isComplete), tostring(mainStepChanged)))
         end
-        if mainStepChanged and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING
-            and not (WC.character.acceptedWrits or {})[questName] and WC.Dialogs.WritCraft(questName) then
+        if mainStepChanged and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING and WC.Daily.DailyCraft(questName) then
             Ready()[questName] = true
         end
     elseif event == EVENT_QUEST_REMOVED then

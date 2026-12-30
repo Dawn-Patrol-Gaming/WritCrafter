@@ -345,7 +345,7 @@ local function Rebuild()
         end
         return a.order < b.order
     end)
-    for _, entry in ipairs(writs) do
+    for claimOrder, entry in ipairs(writs) do
         local writ = entry.writ
         local required = writ.required * entry.count
         local inBackpack, inBank = 0, 0
@@ -369,6 +369,7 @@ local function Rebuild()
             inBank     = inBank,
             writBag    = entry.bagId,
             assigned   = assigned,
+            claimOrder = claimOrder,   -- the station crafts in this order, so a craft's items land on its writ
         }
     end
     writCount = #writs
@@ -464,8 +465,7 @@ function Reservations.Init()
     -- may not be loaded until then, and entering or leaving your house changes which storage
     -- can be read.
     local lastAccepted
-    WC.Daily.OnJournalChanged(function(event, ...)
-        WC.Master.OnJournalChanged(event, ...)
+    WC.Daily.OnJournalChanged(function(event)
         local names = {}
         for _, entry in ipairs(WC.Master.Accepted()) do
             names[#names + 1] = entry.quest

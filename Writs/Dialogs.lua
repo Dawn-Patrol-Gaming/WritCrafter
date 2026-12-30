@@ -182,7 +182,7 @@ end
 -- Whether a daily writ (not a master writ) is in the journal.
 local function HaveDailyWrit()
     for _, entry in ipairs(WC.Daily.Quests()) do
-        if Dialogs.WritCraft(entry.quest) and not (WC.character.acceptedWrits or {})[entry.quest] then
+        if WC.Daily.DailyCraft(entry.quest) then
             return true
         end
     end

@@ -74,20 +74,11 @@ local worked = {}    -- [id] = job: crafted for during this visit
 local finished = 0   -- jobs finished during this visit
 local announced = false  -- the "crafting started" notice was shown this visit
 local startPlayed = false  -- its sound was played (just before the first craft call)
-local dailyQuests = {}   -- [quest] = true: daily writs crafted for during this visit
 local problems = 0       -- jobs that couldn't be crafted this visit
 local firstProblem       -- the first problem's text, for the banner
 
 local function IsWritCraft(job)
     return job.isWritCraft ~= false
-end
-
-local function JobById(jobs, id)
-    for _, job in ipairs(jobs) do
-        if job.id == id then
-            return job
-        end
-    end
 end
 
 local function Problem(text)
@@ -128,6 +119,30 @@ local Say = WC.Util.Say
 -- completes (e.g. the success glow).
 local SLOT_SOUND_GAP_MS = 180
 local doneSound
+
+-- What the craft just called makes, until its items have landed in the backpack: { quest (a daily
+-- writ's, or nil), untilMs, and, when it makes more than the writ needs, extraId, extraLink and
+-- extra (how many more) }. Items that land are badged for the daily writ (WC.DailyItems), and the
+-- extras go to the Extra Crafted Items reward action (WC.Rewards).
+local LANDING_MS = 15000   -- the crafted items land within this long of the craft call
+local landing
+
+local function OnBackpackSlotUpdate(_, bagId, slotIndex, _, _, _, stackCountChange)
+    if not landing or (stackCountChange or 0) <= 0 then
+        return
+    end
+    if GetFrameTimeMilliseconds() > landing.untilMs then
+        landing = nil
+        return
+    end
+    if landing.extra and GetItemId(bagId, slotIndex) == landing.extraId then
+        WC.Rewards.AddExtra(slotIndex, zo_min(landing.extra, stackCountChange), landing.extraLink)
+        landing.extra = nil
+    end
+    if landing.quest and WC.Reservations.IsCandidateType(GetItemType(bagId, slotIndex)) then
+        WC.DailyItems.Add(bagId, slotIndex, landing.quest)
+    end
+end
 
 function Engine.CraftSounds(placed, done)
     doneSound = nil
@@ -173,8 +188,8 @@ function Engine.SayCrafting(count, resultLink, materials, needed, unpredicted)
     -- No link when the game can't predict the item (alchemy with undiscovered traits, enchanting
     -- with a rune not translated yet).
     local predicted = resultLink and resultLink ~= ""
-    if needed and count > needed and predicted then
-        WC.Rewards.ExpectExtra(resultLink, count - needed)
+    if needed and count > needed and predicted and landing then
+        landing.extraId, landing.extraLink, landing.extra = GetItemLinkItemId(resultLink), resultLink, count - needed
     end
     local itemName = predicted and GetItemLinkName(resultLink) or unpredicted or GetString(WRITCRAFTER_CRAFT_UNPREDICTED)
     local parts = {}
@@ -204,14 +219,7 @@ end
 -- WritCrafter crafted writ items on this visit and nothing failed, so it never closes after
 -- your own crafting, and stays open when there's something to read in chat.
 local function Finish()
-    WC.DailyItems.Begin(nil)   -- every craft's items have landed by now
-    -- Daily writs crafted for here with nothing left for this craft: ready to deliver.
-    for quest in pairs(dailyQuests) do
-        if not WC.Daily.HasCraftWork(craftSkill, quest) then
-            WC.WritStatus.MarkReady(quest)
-        end
-    end
-    ZO_ClearTable(dailyQuests)
+    landing = nil   -- every craft's items have landed by now
     local crafted = finished > 0
     if crafted then
         Say(WRITCRAFTER_CRAFT_DONE, finished, CraftName(craftSkill))
@@ -279,31 +287,6 @@ local function Later(ms)
     zo_callLater(function() Step() end, ms)
 end
 
--- Each of this station's jobs' progress, so a craft that helped another writ isn't taken for a
--- failure (OtherAdvanced).
-local function AllProgress(jobs)
-    local progress = {}
-    for _, job in ipairs(jobs) do
-        progress[job.id] = job.Progress and job.Progress() or 0
-    end
-    return progress
-end
-
--- Whether a job other than this one moved on since then: more progress, or finished and gone (an
--- accepted writ's task leaves the journal once done, and its job with it, e.g. an accepted
--- charity writ and a queued one asking for the same furnishing). A job with nothing to count
--- reports math.huge, and counts only if it had something to count before. Returns that job's id.
-local function OtherAdvanced(jobs, before, exceptId)
-    local now = AllProgress(jobs)
-    for id, progress in pairs(before) do
-        local current = now[id]
-        if id ~= exceptId and progress < math.huge and (current == nil or current > progress) then
-            return id
-        end
-    end
-    return nil
-end
-
 function Step()
     if not running then
         return
@@ -346,17 +329,6 @@ function Step()
                 if job.OnGone then
                     job.OnGone()
                 end
-            elseif waiting and waiting.id == id and job.Progress() <= waiting.progress
-                and OtherAdvanced(jobs, waiting.others, id) then
-                -- No progress on this writ, but on another: two writs asking for the same item,
-                -- and the items were set aside for the other (e.g. two alchemy writs for
-                -- one potion). The craft worked; carry on, and the next one goes to this writ.
-                -- That writ counts as crafted for in "Done: N" too.
-                local other = OtherAdvanced(jobs, waiting.others, id)
-                worked[other] = worked[other] or JobById(jobs, other) or {}   -- (gone already: a writ craft)
-                waiting = nil
-                Later(SETTLE_MS)
-                return
             elseif waiting and waiting.id == id and job.Progress() <= waiting.progress then
                 if not waiting.retried then
                     waiting.retried = true   -- the new items may not have reached the bag yet
@@ -392,7 +364,7 @@ function Step()
                     Problem(reason or "")
                 else
                     local issued
-                    WC.DailyItems.Begin(job.quest)   -- badges what a daily craft makes
+                    landing = { quest = job.quest, untilMs = GetFrameTimeMilliseconds() + LANDING_MS }
                     issued, reason = job.Craft()
                     if issued == "wait" then
                         waits[id] = (waits[id] or 0) + 1
@@ -410,20 +382,17 @@ function Step()
                         Notice("soundStart", sound, WRITCRAFTER_ALERT_START,
                             WritKinds(jobs), CraftName(craftSkill))
                     end
-                    if issued and job.source == "daily" and job.quest then
-                        dailyQuests[job.quest] = true
-                    end
                     if issued == "moved" then
                         -- Not a craft (e.g. a reagent moved into the backpack): no craft event
                         -- follows, so check the progress again after a short pause.
                         worked[id] = job
-                        waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
+                        waiting = { id = id, progress = job.Progress() }
                         Later(SETTLE_MS * 2)
                         return
                     end
                     if issued then
                         worked[id] = job
-                        waiting = { id = id, progress = job.Progress(), others = AllProgress(jobs) }
+                        waiting = { id = id, progress = job.Progress() }
                         if job.noAnswerMs then
                             local thisWait = waiting
                             zo_callLater(function()
@@ -520,8 +489,12 @@ local function MasterJobs(skill)
                     WC.Queue.Remove(uid)
                 end,
             }
+            jobs[#jobs].claimOrder = (Status() or {}).claimOrder or math.huge
         end
     end
+    -- In the order WC.Reservations gives items to writs, so what a craft makes lands on the writ it
+    -- was made for, also when two writs ask for the same thing.
+    table.sort(jobs, function(a, b) return a.claimOrder < b.claimOrder end)
     return jobs
 end
 
@@ -644,7 +617,6 @@ local function OnStationOpened(_, skill)
         ZO_ClearTable(skipped)
         ZO_ClearTable(waits)
         ZO_ClearTable(worked)
-        ZO_ClearTable(dailyQuests)
         WC.Reservations.EnsureFresh()
         Step()
     end, SETTLE_MS)
@@ -671,23 +643,26 @@ local function OnCraftFailed(_, result)
 end
 
 function Engine.Init()
-    Engine.AddJobSource(function(skill)
-        if not WC.settings.autoCraft or not WC.Queue.HasAny() then
-            return {}
-        end
-        return MasterJobs(skill)
-    end)
+    -- Accepted writs before sealed ones: WC.Reservations gives them items first.
     Engine.AddJobSource(function(skill)
         if not WC.settings.autoCraft or not WC.Daily.HasAny() then
             return {}
         end
         return AcceptedJobs(skill)
     end)
+    Engine.AddJobSource(function(skill)
+        if not WC.settings.autoCraft or not WC.Queue.HasAny() then
+            return {}
+        end
+        return MasterJobs(skill)
+    end)
     local namespace = WC.name .. "Engine"
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CRAFTING_STATION_INTERACT, OnStationOpened)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_END_CRAFTING_STATION_INTERACT, Stop)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CRAFT_COMPLETED, OnCraftCompleted)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_CRAFT_FAILED, OnCraftFailed)
+    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotUpdate)
+    EVENT_MANAGER:AddFilterForEvent(namespace, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
 end
 
 function Engine.IsRunning()

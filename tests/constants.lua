@@ -7,6 +7,7 @@
 return {
     -- In the documentation.
     documented = {
+        "BOTTOM",
         "CENTER",
         "CHATTER_GOODBYE",
         "CHATTER_START_ADVANCE_COMPLETABLE_QUEST_CONDITIONS",
@@ -14,7 +15,9 @@ return {
         "CHATTER_START_NEW_QUEST_BESTOWAL",
         "CRAFTING_INTERACTION_MODE_CONSOLIDATED_STATION",
         "CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION",
+        "CT_CONTROL",
         "CT_LABEL",
+        "CT_TEXTURE",
         "CURRENCY_CHANGE_REASON_BANK_DEPOSIT",
         "CURRENCY_CHANGE_REASON_QUESTREWARD",
         "CURRENCY_CHANGE_REASON_VENDOR",
@@ -121,6 +124,7 @@ return {
         "ITEMTYPE_WEAPON",
         "ITEMTYPE_WEAPON_TRAIT",
         "ITEMTYPE_WOODWORKING_BOOSTER",
+        "LEFT",
         "QUEST_TYPE_CRAFTING",
         "REGISTER_FILTER_BAG_ID",
         "REGISTER_FILTER_INVENTORY_UPDATE_REASON",
@@ -131,6 +135,7 @@ return {
         "TEXT_ALIGN_CENTER",
         "TEXT_ALIGN_RIGHT",
         "TOP",
+        "TOPLEFT",
         "TOPRIGHT",
     },
     -- Not in the documentation but used by the game itself. The recorder checks at login that they exist (rule ST1).
@@ -146,6 +151,7 @@ return {
         "ITEMSTYLE_RACIAL_REDGUARD",
         "ITEMSTYLE_RACIAL_WOOD_ELF",
         "SCENE_SHOWN",
+        "SI_DIALOG_CANCEL",   -- a game string (esoui/ingame/globals/ingamedialogs.lua uses it)
         "UNIT_TYPE_INTERACTFIXTURE",
         "UNIT_TYPE_INTERACTOBJ",
     },

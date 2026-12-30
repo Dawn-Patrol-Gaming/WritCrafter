@@ -3,14 +3,12 @@ local WC = WritCrafter
 -- Items made for (or taken out of storage for) daily writs, remembered by unique ID with their
 -- quest's name, so they keep a badge after the quest moves on to "deliver" and its craft
 -- conditions leave the journal. Forgotten when the quest is turned in or abandoned.
--- Per character, kept across reloads.
+-- Per character, kept across reloads. What a craft makes is added by WC.Engine, which knows what
+-- it's crafting for; what the bank hands over, by WC.Bank.
 local DailyItems = {}
 WC.DailyItems = DailyItems
 
-local RECORD_MS = 10000   -- longest a craft's new items can take to land
-
 local items                 -- WC.character.dailyItems: [unique ID] = quest name
-local recording, recordUntil
 
 local UniqueId = WC.Util.UniqueId
 
@@ -40,27 +38,6 @@ function DailyItems.QuestFor(bagId, slotIndex)
         bag[slotIndex] = quest
     end
     return quest or nil
-end
-
--- Called by the engine before each craft: quest for a daily writ's craft, nil for anything else
--- (which also ends the previous recording, so a master writ's items are never taken for daily ones).
-function DailyItems.Begin(quest)
-    recording = quest
-    recordUntil = GetGameTimeMilliseconds() + RECORD_MS
-end
-
--- New writ-type items landing in the backpack while a daily craft is recording.
-local function OnSlotUpdate(_, bagId, slotIndex, _, _, _, stackCountChange)
-    if not recording or (stackCountChange or 0) <= 0 then
-        return
-    end
-    if GetGameTimeMilliseconds() > recordUntil then
-        recording = nil
-        return
-    end
-    if WC.Reservations.IsCandidateType(GetItemType(bagId, slotIndex)) then
-        DailyItems.Add(bagId, slotIndex, recording)
-    end
 end
 
 local function Forget(quest)
@@ -119,9 +96,6 @@ function DailyItems.Init()
         EVENT_MANAGER:UnregisterForEvent(namespace, EVENT_PLAYER_ACTIVATED)
         Prune()
     end)
-    EVENT_MANAGER:RegisterForEvent(namespace, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnSlotUpdate)
-    EVENT_MANAGER:AddFilterForEvent(namespace, EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
-        REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
     EVENT_MANAGER:RegisterForEvent(namespace, EVENT_QUEST_REMOVED, function(_, _, _, questName)
         Forget(questName)
     end)

@@ -135,6 +135,23 @@ Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
 Game.Wait(8)
 Check("with honey: done, and it left the station", GetCraftingInteractionType(), 0)
 Check("  nothing made twice: 4 of each", GetItemLinkStacks(Game.Link(BREAD)) + GetItemLinkStacks(Game.Link(MEAD)), 8)
+Check("  the status strip shows it ready to deliver", WC.character.writReady and WC.character.writReady["Provisioner Writ"], true)
+Check("  the quest is known as provisioning's, so other crafts don't search it", WC.Dialogs.LearnedCraft("Provisioner Writ"),
+    CRAFTING_TYPE_PROVISIONING)
+-- What a craft makes: the writ's own items are badged for its quest, and what it makes beyond them (3 of 4) is an extra.
+local function CraftedFor(itemId)
+    local quest, extras = nil, 0
+    for slotIndex in WC.Inventory.Slots(BAG_BACKPACK) do
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId then
+            quest = quest or WC.DailyItems.QuestFor(BAG_BACKPACK, slotIndex)
+            local todo = WC.character.rewardTodo and WC.character.rewardTodo[WC.Util.UniqueId(BAG_BACKPACK, slotIndex)]
+            extras = extras + (todo and todo.extra and todo.quantity or 0)
+        end
+    end
+    return tostring(quest) .. ", " .. extras .. " extra"
+end
+Check("  bread and mead: badged for the writ, 3 of each extra", CraftedFor(BREAD) .. " | " .. CraftedFor(MEAD),
+    "Provisioner Writ, 3 extra | Provisioner Writ, 3 extra")
 Passes("OC4") Passes("DR8") Passes("DR9") Passes("DR1")
 
 -- The backpack is full at the crate.
@@ -248,6 +265,19 @@ Passes("MW2") Passes("MW3") Passes("AX5")
 
 NoMistakes("Rolis")
 
+-- An accepted master writ waiting for delivery isn't a daily writ: its delivery task is no daily task.
+local function DailyTexts()
+    local texts = {}
+    for _, condition in ipairs(WC.Daily.Conditions()) do texts[#texts + 1] = condition.text end
+    table.sort(texts)
+    return table.concat(texts, "|")
+end
+Check("the accepted master writ's delivery isn't a daily task", DailyTexts(), "")
+Game.AddQuest(DailyWrit())
+Game.Wait(1)
+Check("beside it, the daily writ's tasks are", DailyTexts(), "Craft Bread: 0 / 1|Craft Mead: 0 / 1")
+Check("the master writ is known as accepted", WC.Master.Accepted()[1] and WC.Master.Accepted()[1].quest, "A Masterful Feast")
+
 -- In the game a Rolis talk can show a page naming someone else; it's still the same talk, and its end is
 -- what ties the next writs accepted to the round.
 print("  a page naming someone else during a Rolis talk")
@@ -280,6 +310,25 @@ Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
 Game.Wait(12)
 Check("enough stew for both", GetItemLinkStacks(Game.Link(STEW)) >= 16, true)
 Check("  both are crafted", tostring(WC.Reservations.GetWritStatus(twins[1]).crafted) .. " " .. tostring(WC.Reservations.GetWritStatus(twins[2]).crafted), "true true")
+Game.CloseStation()
+Game.Wait(2)
+
+-- The older writ in the bank, the newer one in the backpack: items go to the backpack's first, whatever order the station
+-- works in. Each craft still counts, and nothing is reported as a problem.
+print("  two identical writs, the older one in the bank")
+WC = Login()
+Game.chat = {}
+Game.Put(BAG_VIRTUAL, MEAT, 50)
+local older = WC.Util.UniqueId(BAG_BANK, Game.Put(BAG_BANK, WRIT, 1, STEW))
+local newer = WC.Util.UniqueId(BAG_BACKPACK, Game.Put(BAG_BACKPACK, WRIT, 1, STEW))
+WC.Queue.Add(older, Game.Link(WRIT, STEW))
+WC.Queue.Add(newer, Game.Link(WRIT, STEW))
+Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
+Game.Wait(12)
+Check("  both are crafted, 8 stew each", tostring(WC.Reservations.GetWritStatus(older).crafted) .. " "
+    .. tostring(WC.Reservations.GetWritStatus(newer).crafted) .. " " .. GetItemLinkStacks(Game.Link(STEW)), "true true 16")
+Check("  no problem reported, and both counted as done", tostring(Said("made no progress")) .. " " .. tostring(Said("Done: 2")),
+    "false true")
 Game.CloseStation()
 Game.Wait(2)
 
@@ -447,6 +496,7 @@ WC.Rolis.AcceptCrafted(true)
 Game.Wait(4)
 Check("one is accepted, and it says where it's handed in", GetJournalQuestName(1) .. " " .. tostring(Said("Hand them in at a writ delivery crate")),
     "A Charitable Contribution true")
+Check("  and its quest is known as a Deep Winter charity quest", WC.Master.CharityKind(1), "charity:Deep Winter Charity Writ")
 Game.Talk(ROLIS)
 Game.Wait(4)
 Game.Leave()
@@ -497,6 +547,22 @@ Game.Wait(4)
 Check("Selvari Abello takes the charity writ", GetNumJournalQuests(), 0)
 NoMistakes("a charity writ for a dish")
 
+print("  an accepted charity writ and a queued one asking for the same furnishing")
+WC = CharityLogin()
+Game.chat = {}
+Game.AddQuest(ZO_DeepTableCopy(Game.items[DEEP_WINTER].gives))
+local queuedBowls = Game.Put(BAG_BACKPACK, DEEP_WINTER, 1, BOWL)
+local queuedUid = WC.Util.UniqueId(BAG_BACKPACK, queuedBowls)
+WC.Queue.Add(queuedUid, Game.Link(DEEP_WINTER, BOWL))
+Game.OpenStation(CRAFTING_TYPE_WOODWORKING)
+Game.Wait(12)
+Game.CloseStation()
+Game.Wait(2)
+Check("  3 bowls for each, both done", GetItemLinkStacks(Game.Link(BOWL)) .. " " .. tostring(Game.quests[1].isReady) .. " "
+    .. tostring(WC.Reservations.GetWritStatus(queuedUid).crafted), "6 true true")
+Check("  no problem reported, and both counted as done", tostring(Said("made no progress")) .. " " .. tostring(Said("Done: 2")),
+    "false true")
+
 -- Exclusions ---------------------------------------------------------------------------------------------------------------
 -- One switch decides whether a material may be used: the one the exclusions window shows (WC.Policy.IsExcluded). A provisioning
 -- recipe can use an alchemy reagent; Columbine is on the shipped "too expensive" list, but its own switch (allowed) has the say.
@@ -505,12 +571,12 @@ print("\nExclusions")
 WC = Login()
 -- The shipped list: applied on a new install and by Reset, never read while deciding. Dibellium (139413) is on it.
 Check("a new install starts with the shipped list excluded", WC.Policy.IsExcluded(139413), true)
-WC.settings.expensive[139413] = nil
+WC.settings.excluded[139413] = nil
 Check("the shipped list isn't read while deciding: without its mark, Dibellium isn't excluded", WC.Policy.IsExcluded(139413), false)
 WC.Policy.SetExcluded(139413, false)   -- allowed by you
 WC.Policy.SetExcluded(139413, WC.Policy.IsExcludedByDefault(139413))   -- as Reset this category does
 Check("Reset puts the shipped list back, over your own mark", WC.Policy.IsExcluded(139413), true)
-WC.settings.expensive[139413] = nil
+WC.settings.excluded[139413] = nil
 local COLUMBINE, PIE = 30164, 61
 Game.items[COLUMBINE] = { name = "Columbine", type = ITEMTYPE_REAGENT }
 Game.items[PIE] = { name = "Blood Price Pie", type = ITEMTYPE_FOOD, quality = 4 }
@@ -524,7 +590,7 @@ WC.Policy.SetExcluded(COLUMBINE, true)
 WC.Policy.Changed()
 Check("excluded, it does", WC.Rules.Evaluate(pieWrit).status, WC.Rules.REJECTED)
 -- The reason says what excluded it: a live price over the ceiling is "too expensive", anything else "excluded".
-WC.settings.reagents[COLUMBINE] = nil   -- no mark of yours: the defaults decide
+WC.settings.excluded[COLUMBINE] = nil   -- no mark of yours: the defaults decide
 local realPriceGet = WC.Price.Get
 WC.Price.Get = function(link) if GetItemLinkItemId(link) == COLUMBINE then return 480 end end
 WC.settings.liveCeilings = true
@@ -538,7 +604,7 @@ Check("with live prices off and no mark, nothing excludes it: the shipped list i
 WC.Policy.SetExcluded(COLUMBINE, true)
 WC.Policy.Changed()
 Check("excluded by your mark, it says excluded, no price", WC.Rules.Evaluate(pieWrit).reasons[1], "Excluded material: Columbine")
-WC.settings.reagents[COLUMBINE] = nil
+WC.settings.excluded[COLUMBINE] = nil
 WC.settings.liveCeilings = true
 WC.Policy.SetExcluded(COLUMBINE, false)
 WC.Policy.Changed()
@@ -547,6 +613,58 @@ WC.settings.liveCeilings = false
 WC.Price.Get = realPriceGet
 WC.Policy.SetExcluded(COLUMBINE, false)
 WC.Policy.Changed()
+
+print("  marks, defaults and an older saved file")
+WC = Login()
+local BUGLOSS, BEETLE, DIBELLIUM = 30160, 77583, 139413
+local function Excluded(...)
+    local states = {}
+    for i, itemId in ipairs({ ... }) do states[i] = tostring(WC.Policy.IsExcluded(itemId)) end
+    return table.concat(states, " ")
+end
+Check("defaults: a plant reagent allowed, a critter reagent excluded", Excluded(BUGLOSS, BEETLE), "false true")
+Check("a new install excludes the shipped list, reagents too", Excluded(COLUMBINE, DIBELLIUM), "true true")
+Check("Reset's defaults include the shipped list", tostring(WC.Policy.IsExcludedByDefault(COLUMBINE)) .. " "
+    .. tostring(WC.Policy.IsExcludedByDefault(BUGLOSS)), "true false")
+WC.Policy.SetExcluded(BUGLOSS, true)
+WC.Policy.SetExcluded(BEETLE, false)
+WC.Policy.SetExcluded(DIBELLIUM, false)
+Check("your marks win over the defaults, reagent or not", Excluded(BUGLOSS, BEETLE, DIBELLIUM), "true false false")
+WC.Policy.SetExcluded(BUGLOSS, false)
+Check("and can be set back", Excluded(BUGLOSS), "false")
+WC.SavedVars.SetScope(WC.SavedVars.SCOPE_CHARACTER)
+WC.Policy.SetExcluded(BUGLOSS, true)
+WC.SavedVars.SetScope(WC.SavedVars.SCOPE_SERVER)
+Check("a character's own marks stay its own", Excluded(BUGLOSS), "false")
+-- An older file: the too-expensive marks (true = excluded) and the reagents' allow list (true = allowed). A too-expensive
+-- mark on a reagent never counted.
+WritCrafterVars = { ["NA Megaserver"] = { ["@me"] = { ["$AccountWide"] = { settings = { shippedListApplied = true,
+    expensive = { [DIBELLIUM] = true, [BEETLE] = true }, reagents = { [BUGLOSS] = false, [BEETLE] = true } } } } } }
+WC = Game.Login()
+Check("an older file's marks are carried over", Excluded(DIBELLIUM, BUGLOSS, BEETLE), "true true false")
+Check("  into one table; the old two are gone", tostring(WC.settings.expensive) .. " " .. tostring(WC.settings.reagents), "nil nil")
+
+-- Mimic stones: the queue window, the writ check and the smithing station all ask WC.Policy.UseMimicFor.
+print("  mimic stones")
+WC = Login()
+local STYLE_STONE, STYLE_WRIT = 62, "|H0:item:31:1|h|h"
+Game.items[STYLE_STONE] = { name = "Style Stone", type = ITEMTYPE_INGREDIENT }   -- (the made-up game has no styles)
+local function Mimic() return tostring(WC.Policy.UseMimicFor(STYLE_WRIT, STYLE_STONE)) end
+WC.Policy.SetExcluded(STYLE_STONE, false)
+WC.settings.mimic = WC.Policy.MIMIC_NEEDED
+Check("needed, allowed but none in stock: a mimic stone", Mimic(), "true")
+Game.Put(BAG_VIRTUAL, STYLE_STONE, 5)
+WC.Inventory.Invalidate()
+Check("needed, allowed and in stock: the style material", Mimic(), "false")
+WC.Policy.SetExcluded(STYLE_STONE, true)
+Check("needed and excluded: a mimic stone", Mimic(), "true")
+WC.settings.mimic = WC.Policy.MIMIC_NEVER
+Check("never: the style material", Mimic(), "false")
+WC.Policy.SetMimicChoice(STYLE_WRIT, true)
+Check("this writ's own choice wins over the setting", Mimic(), "true")
+WC.Policy.SetMimicChoice(STYLE_WRIT, nil)
+WC.settings.mimic = WC.Policy.MIMIC_ALWAYS
+Check("always: a mimic stone", Mimic(), "true")
 
 -- Without ESO Plus, low skill, unknown recipe --------------------------------------------------------------------------------
 

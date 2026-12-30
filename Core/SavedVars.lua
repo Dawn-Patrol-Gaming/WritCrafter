@@ -13,8 +13,7 @@ SavedVars.SCOPE_CHARACTER = "character"   -- this character only
 WC.DEFAULTS = {
     priceSource       = "auto",
     logLevel          = 2,          -- WC.Log.LEVEL_NORMAL (Log isn't loaded yet when this file runs)
-    expensive         = {},         -- [itemId] = true/false, the player's own marks
-    reagents          = {},         -- [itemId] = true/false, overrides the plants-only default
+    excluded          = {},         -- [itemId] = true/false, your own marks where they differ from the rules
     shippedListApplied = false,     -- the shipped list was applied (new install; Policy.ApplyShippedListOnce)
     excludeGold       = {},         -- [craftingType] = true
     liveCeilings      = false,
@@ -99,9 +98,8 @@ local function FillDefaults(target, defaults)
     end
 end
 
--- Drops settings that no longer exist so they don't linger in the file: removed options,
--- keys removed from fixed-key tables (e.g. the style price ceiling), and too-expensive marks
--- on reagents, which now use their own allow list.
+-- Drops settings that no longer exist so they don't linger in the file: removed options, and
+-- keys removed from fixed-key tables (e.g. the style price ceiling).
 local function PruneKeys(target, defaults)
     for key, value in pairs(target) do
         local default = defaults[key]
@@ -119,12 +117,21 @@ local function PruneRemoved(target)
     if target.bankWithdraw == false and target.bankWithdrawMaster == nil then
         target.bankWithdrawMaster = false
     end
-    PruneKeys(target, WC.DEFAULTS)
-    if type(target.expensive) == "table" then
-        for itemId in pairs(WC.Data.Alchemy.REAGENTS) do
-            target.expensive[itemId] = nil
+    -- Exclusion marks were two tables: too-expensive marks (true = excluded) for everything but
+    -- reagents, and the reagents' allow list (true = allowed). Now one table of exclusions.
+    if target.excluded == nil and (target.expensive or target.reagents) then
+        local excluded = {}
+        for itemId, value in pairs(target.expensive or {}) do
+            if not WC.Data.Alchemy.REAGENTS[itemId] then   -- these marks never applied to reagents
+                excluded[itemId] = value
+            end
         end
+        for itemId, allowed in pairs(target.reagents or {}) do
+            excluded[itemId] = not allowed
+        end
+        target.excluded = excluded
     end
+    PruneKeys(target, WC.DEFAULTS)
 end
 
 function SavedVars.Init()

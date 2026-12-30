@@ -175,8 +175,8 @@ local function BuildMembers()
     end
     -- Your marks and the shipped list (what Reset puts back), in case any fall outside the lists above.
     for itemId in pairs(WC.Data.PriceDefaults.EXPENSIVE) do AddByType(itemId) end
-    for itemId in pairs(WC.serverSettings.expensive) do AddByType(itemId) end
-    for itemId in pairs(WC.characterSettings.expensive) do AddByType(itemId) end
+    for itemId in pairs(WC.serverSettings.excluded) do AddByType(itemId) end
+    for itemId in pairs(WC.characterSettings.excluded) do AddByType(itemId) end
 
     for _, entries in pairs(result) do
         table.sort(entries, function(a, b)

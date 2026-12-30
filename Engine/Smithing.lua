@@ -121,23 +121,12 @@ local function FindPattern(writ, styleId, traitIndex)
     end
 end
 
+-- Asked of WC.Policy, as the queue window and the writ check ask it, so all three agree.
 local function UseMimic(writ, styleId)
     if not styleId then
         return false
     end
-    -- A choice made for this writ in the queue window wins over the setting.
-    local choice = WC.Policy.MimicChoice(writ.link)
-    if choice ~= nil then
-        return choice
-    end
-    local mode = WC.settings.mimic
-    if mode == WC.Policy.MIMIC_ALWAYS then
-        return true
-    elseif mode == WC.Policy.MIMIC_NEEDED then
-        local styleItemId = GetItemLinkItemId(GetItemStyleMaterialLink(styleId))
-        return WC.Policy.IsExcluded(styleItemId) or GetCurrentSmithingStyleItemCount(styleId) == 0
-    end
-    return false
+    return WC.Policy.UseMimicFor(writ.link, GetItemLinkItemId(GetItemStyleMaterialLink(styleId)))
 end
 
 local function CraftSmithing(writ, status)

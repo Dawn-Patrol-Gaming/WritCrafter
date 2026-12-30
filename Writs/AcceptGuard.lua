@@ -18,7 +18,8 @@ local WC = WritCrafter
 --
 -- Knowing which writ an offer comes from also tells charity quests apart: when the quest of a
 -- sealed charity writ is accepted, its description is learned (WC.Master.CharityKind), whether the
--- guard's check is on or not.
+-- guard's check is on or not, and whether you used the writ or WritCrafter did. This is the only
+-- place that learns them.
 local Guard = {}
 WC.AcceptGuard = Guard
 
@@ -79,15 +80,16 @@ local function OnClearCursor()
 end
 
 -- Add-ons use items through CallSecureProtected. WritCrafter's own uses (Accept Crafted Writs,
--- "Accept Anyway") are never checked, and the offer they bring isn't another writ's.
+-- "Accept Anyway") are recorded too, for the charity quests, but never checked.
 local function OnSecureCall(funcName, bagId, slotIndex)
     if funcName ~= "UseItem" then
         return
     end
     used = nil
-    if not WC.ItemUse.IsAutomated() and GetItemType(bagId, slotIndex) == ITEMTYPE_MASTER_WRIT then
-        used = { bagId = bagId, slotIndex = slotIndex, ms = GetFrameTimeMilliseconds(), how = "add-on",
-            link = GetItemLink(bagId, slotIndex) }
+    if GetItemType(bagId, slotIndex) == ITEMTYPE_MASTER_WRIT then
+        local own = WC.ItemUse.IsAutomated()
+        used = { bagId = bagId, slotIndex = slotIndex, ms = GetFrameTimeMilliseconds(), own = own,
+            how = own and "by WritCrafter" or "add-on", link = GetItemLink(bagId, slotIndex) }
     end
 end
 
@@ -119,7 +121,7 @@ local function OnQuestOffered()
         return
     end
     offeredFrom = writ.link
-    if WC.settings.acceptGuard then
+    if WC.settings.acceptGuard and not writ.own then
         Check(writ.bagId, writ.slotIndex, "used (" .. writ.how .. ")")
     end
 end

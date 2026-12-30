@@ -68,7 +68,7 @@ a character's own `settings` once it has used "This Character Only" (section 4.1
 On every load, `PruneRemoved` drops keys that are no longer in `WC.DEFAULTS` (so a setting must
 be added there or it disappears at the next reload) and `FillDefaults` adds any missing key with
 its default. A file can therefore be missing keys, but never keeps stale ones, except inside
-item-ID tables (`expensive`, `reagents`, `excludeGold`, `rewardActions`), whose default is `{}`
+item-ID tables (`excluded`, `excludeGold`, `rewardActions`), whose default is `{}`
 and which are not pruned key by key.
 
 ### Prices and exclusions
@@ -76,8 +76,7 @@ and which are not pruned key by key.
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `priceSource` | `"auto"`, `"esohub"`, `"mm"`, `"ttc"`, `"att"` | `"auto"` | Where prices come from (`Core/Price.lua`). Auto: ESO Hub, then LibPrice's MM / ATT / TTC |
-| `expensive` | `[itemId] = true/false` | `{}` | Your own exclusion marks on non-reagent materials, stored only when different from the rule default (style materials no NPC sells, and with Re-Check Against Live Prices on, a price over its ceiling). `true` = excluded, `false` = allowed although the rule excludes it. The shipped too-expensive list (`Data\PriceDefaults.lua`) is applied on a new install and by Reset this category, and never read while deciding |
-| `reagents` | `[itemId] = true/false` | `{}` | Alchemy reagents' allow list, stored the same way. `true` = allowed, `false` = excluded. The rule default allows overland plants, unless the live price check excludes them (`Policy.IsReagentAllowedByDefault`); Reset this category also applies the shipped list. Too-expensive marks never apply to reagents; old ones are removed on load |
+| `excluded` | `[itemId] = true/false` | `{}` | Your own exclusion marks, for every material, stored only when different from the rules (`Policy.IsExcluded`): reagents other than overland plants, style materials no NPC sells, and with Re-Check Against Live Prices on, a price over its ceiling. `true` = excluded, `false` = allowed although the rules exclude it. The shipped too-expensive list (`Data\PriceDefaults.lua`) is applied on a new install and by Reset this category, and never read while deciding. Files from before 2026-12-29 kept two tables, `expensive` (true = excluded, non-reagents) and `reagents` (true = allowed); they are carried over into `excluded` on load and removed |
 | `shippedListApplied` | bool | `false` | The shipped too-expensive list was applied once (new install, `Policy.ApplyShippedListOnce`): its items start excluded |
 | `excludeGold` | `[craft] = true` | `{}` | Exclude Gold Writs: master writs of that craft asking for gold quality are rejected. Unticked crafts are removed, not stored as `false` |
 | `liveCeilings` | bool | `false` | Re-check against live prices: exclude anything priced above its category's ceiling |
@@ -228,7 +227,7 @@ or alchemy solvent), `craft`, `quality`, `templateId`, `setId`, `trait`, `style`
 |---|---|---|---|---|
 | `dailyItems` | `Writs/DailyItems.lua` | `[uid] = quest name` | Items made for (or taken out of storage for) a daily writ, so they keep their blue padlock after the craft step leaves the journal | When that quest is turned in or abandoned, and on login for quests no longer in the journal |
 | `dailyAcquire` | `Writs/Dialogs.lua` | `[quest name] = itemId` | The reagent a daily alchemy writ asked you to acquire. The task leaves the journal once the quest moves to delivery, but the crate still takes the reagent | When the quest leaves the journal |
-| `writReady` | `UI/WritStatus.lua` | `[quest name] = true` | The writ has nothing left to craft (status strip cyan). The game doesn't call a writ waiting for delivery complete, so WritCrafter records it | When no daily writ is left in the journal |
+| `writReady` | `UI/WritStatus.lua` | `[quest name] = true` | The writ has nothing left to craft (status strip cyan): its main step changed, by WritCrafter's crafting or your own. The game doesn't call a writ waiting for delivery complete, so WritCrafter records it | When no daily writ is left in the journal |
 | `writTurnedIn` | `UI/WritStatus.lua` | `[craft] = true` | That craft's daily writ was turned in (status strip green) | Same as `writReady` |
 
 ### 4.4 Writ rewards (`Rewards/`: kinds in `Rewards.lua`, boxes in `Boxes.lua`, pay in `Pay.lua`, bank and merchant in `Storage.lua`)
@@ -255,7 +254,7 @@ an ordinary item on another until the file is copied.
 | `stations` | `UI/Markers.lua` | `["house:<houseId>:<owner>"] = { { craft, x, y, z, set, gm }, ... }` | Stations you've used in houses (nothing is recorded outside houses). `x, y, z` are world coordinates in centimetres; `set` is the station's set ID, `0` for a plain one; `gm = true` for a Grand Master station. A station within 3 m of a recorded one of the same craft replaces it. Used after the shipped furniture list and the furniture's name, for stations neither identifies |
 | `stationKinds` | `UI/Markers.lua` | `[furnitureDataId] = craft` | Station furniture whose name doesn't say its craft ("Maormer Cookfire"), learned when you use one. The ID is the same in every house |
 | `charityCounts` | `Writs/Master.lua` | `[itemId] = count` | How many of a furnishing a New Life charity writ asks for, learned from accepted quests (the sealed writ's text gives no count). Only stored when it differs from the shipped counts (`CHARITY_COUNTS`, else 12). Used for sealed charity writs |
-| `charityQuests` | `Writs/Master.lua` (`CharityKind`) | `["<quest name>\n<quest description>"] = "charity:<writ name>"` | Which accepted quests are charity quests, and of which kind (Deep Winter, Imperial), learned when a sealed charity writ's quest is accepted (by Accept Crafted Writs, or by hand: the accept guard sees which writ was used): both quests share a name, and one can ask for a dish like a master writ, but each kind has its own name and description pair. Used to skip a kind you already hold, to keep charity quests away from Rolis, and to hand them in at crates and to Selvari Abello | The description alone (the earlier `charityKinds`, removed at load since 2026-12-29) took every master writ for a Deep Winter writ, since both descriptions are empty |
+| `charityQuests` | `Writs/Master.lua` (`CharityKind`) | `["<quest name>\n<quest description>"] = "charity:<writ name>"` | Which accepted quests are charity quests, and of which kind (Deep Winter, Imperial), learned by the accept guard when a sealed charity writ's quest is accepted, by Accept Crafted Writs or by hand (it sees which writ was used either way): both quests share a name, and one can ask for a dish like a master writ, but each kind has its own name and description pair. Used to skip a kind you already hold, to keep charity quests away from Rolis, and to hand them in at crates and to Selvari Abello | The description alone (the earlier `charityKinds`, removed at load since 2026-12-29) took every master writ for a Deep Winter writ, since both descriptions are empty |
 
 ## 6. Working with the file
 

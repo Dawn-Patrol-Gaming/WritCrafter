@@ -198,12 +198,12 @@ local function OnQuestOffered()
     end
 end
 
-local function OnQuestAdded(_, journalIndex)
+-- (The accept guard learns a charity writ's quest, WC.Master.CharityKind.)
+local function OnQuestAdded()
     if run and run.waiting then
         run.accepted = run.accepted + 1
         if run.waiting.charity then
             run.charity = run.charity + 1
-            WC.Master.LearnCharityQuest(journalIndex, run.waiting.craft)
         end
         run.skippedCraft[run.waiting.craft] = true   -- one of each craft per batch
         run.waiting = nil
