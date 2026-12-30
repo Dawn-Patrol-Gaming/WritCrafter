@@ -353,10 +353,9 @@ function Game.UpdateTasks()
             task.current = math.min(count, task.max)
             if task.current < task.max then isReady = false end
         end
-        if quest.isReady ~= isReady then
-            quest.isReady = isReady
-            Game.Fire(EVENT_QUEST_ADVANCED, index, quest.name, false, false, true)
-        end
+        -- The game sends no EVENT_QUEST_ADVANCED when a daily writ's last item is made (seen in the game 2026-11-10 and
+        -- 2026-12-30: no such event while the step changes to the delivery); only the counters change.
+        quest.isReady = isReady
         Game.Fire(EVENT_QUEST_CONDITION_COUNTER_CHANGED, index, quest.name)
     end
 end
@@ -373,9 +372,11 @@ function GetJournalQuestNumSteps() return 1 end
 function GetJournalQuestNumConditions(index) return Game.quests[index].isReady and 1 or #Game.quests[index].tasks end
 function GetJournalQuestConditionInfo(index, _, i)
     local quest = Game.quests[index]
-    if quest.isReady then return "Deliver Goods", 0, 1, false, false, false, true end
+    -- The delivery's condition type isn't known (to be read with /wc quests); anything but a craft or collect type does.
+    if quest.isReady then return "Deliver Goods", 0, 1, false, false, false, true, QUEST_CONDITION_TYPE_INTERACT_OBJECT end
     local task = quest.tasks[i]
-    return string.format("%s: %d / %d", task.text, task.current or 0, task.max), task.current or 0, task.max, false, false, false, true
+    return string.format("%s: %d / %d", task.text, task.current or 0, task.max), task.current or 0, task.max, false, false, false, true,
+        task.acquire and QUEST_CONDITION_TYPE_HAS_ITEM or QUEST_CONDITION_TYPE_CRAFT_ITEM
 end
 function GetQuestConditionMasterWritInfo(index)
     local quest = Game.quests[index]

@@ -132,8 +132,8 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
 - **Delivery crates:** opening a crate turns in the finished writs.
 - **Storage:** optionally, finished items already in your bank or house storage are used instead of
   crafting new ones. Reagents an alchemy writ asks you to *acquire* are taken from the bank.
-- **Status strip:** a row of seven craft icons near your health bar: amber to craft, cyan crafted,
-  green turned in. Drag it anywhere.
+- **Status strip:** a row of seven craft icons near your health bar: amber to craft, green crafted,
+  grey turned in (faint: not picked up). Drag it anywhere.
 - **Levelling skills with writs:** when a skill on your bar reaches rank 4 (ready to morph, or at
   its highest) from turning in a daily writ, a large message says so, so you can morph it or slot
   another before the next one (setting, on by default).

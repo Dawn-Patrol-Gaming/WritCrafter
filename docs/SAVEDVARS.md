@@ -227,8 +227,8 @@ or alchemy solvent), `craft`, `quality`, `templateId`, `setId`, `trait`, `style`
 |---|---|---|---|---|
 | `dailyItems` | `Writs/DailyItems.lua` | `[uid] = quest name` | Items made for (or taken out of storage for) a daily writ, so they keep their blue padlock after the craft step leaves the journal | When that quest is turned in or abandoned, and on login for quests no longer in the journal |
 | `dailyAcquire` | `Writs/Dialogs.lua` | `[quest name] = itemId` | The reagent a daily alchemy writ asked you to acquire. The task leaves the journal once the quest moves to delivery, but the crate still takes the reagent | When the quest leaves the journal |
-| `writReady` | `UI/WritStatus.lua` | `[quest name] = true` | The writ has nothing left to craft (status strip cyan): its main step changed, by WritCrafter's crafting or your own. The game doesn't call a writ waiting for delivery complete, so WritCrafter records it | When no daily writ is left in the journal |
-| `writTurnedIn` | `UI/WritStatus.lua` | `[craft] = true` | That craft's daily writ was turned in (status strip green) | Same as `writReady` |
+| `writTurnedIn` | `UI/WritStatus.lua` | `[craft] = true` | That craft's daily writ was turned in (status strip grey) | When no daily writ is left in the journal |
+| (`writReady`) | | | Removed 2026-12-30: the strip's ready colour now comes from the quests' own tasks (`Daily.IsReadyToDeliver`); older files lose it on load | |
 
 ### 4.4 Writ rewards (`Rewards/`: kinds in `Rewards.lua`, boxes in `Boxes.lua`, pay in `Pay.lua`, bank and merchant in `Storage.lua`)
 
@@ -288,7 +288,7 @@ WritCrafter". In short:
 | `settings`, characters' `settings`, `scope` | Defaults; every character back to Account Wide |
 | `queue`, `mimic` | Empty: queued writs must be queued again |
 | `rewardBoxes`, `rewardTodo`, `rewardStack`, `rewardGold`, `rewardVouchers` | Empty: pending deposits (gold included), sales and box openings are not done |
-| `dailyItems`, `dailyAcquire`, `writReady`, `writTurnedIn` | Empty: today's daily items lose their padlock, the status strip may be wrong until the next reset |
+| `dailyItems`, `dailyAcquire`, `writTurnedIn` | Empty: today's daily items lose their padlock, the status strip may be wrong until the next reset |
 | `acceptedWrits` | Rebuilt from the journal; a quest past its craft step may not be found until turned in |
 | `grandMaster` | Relearned as each Grand Master station is used |
 | `stations`, `stationKinds` | Relearned as stations are used; stations the furniture list or name identifies need nothing |

@@ -135,7 +135,12 @@ Game.OpenStation(CRAFTING_TYPE_PROVISIONING)
 Game.Wait(8)
 Check("with honey: done, and it left the station", GetCraftingInteractionType(), 0)
 Check("  nothing made twice: 4 of each", GetItemLinkStacks(Game.Link(BREAD)) + GetItemLinkStacks(Game.Link(MEAD)), 8)
-Check("  the status strip shows it ready to deliver", WC.character.writReady and WC.character.writReady["Provisioner Writ"], true)
+Check("  the status strip shows it ready to deliver", WC.WritStatus.StatusOf(CRAFTING_TYPE_PROVISIONING), "ready")
+local function DeliveryListed()
+    for _, condition in ipairs(WC.Daily.Conditions()) do if condition.text == "Deliver Goods" then return true end end
+    return false
+end
+Check("  its delivery task isn't daily work: no station searches it", DeliveryListed(), false)
 Check("  the quest is known as provisioning's, so other crafts don't search it", WC.Dialogs.LearnedCraft("Provisioner Writ"),
     CRAFTING_TYPE_PROVISIONING)
 -- What a craft makes: the writ's own items are badged for its quest, and what it makes beyond them (3 of 4) is an extra.

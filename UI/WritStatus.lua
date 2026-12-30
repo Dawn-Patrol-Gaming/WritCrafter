@@ -22,10 +22,10 @@ local CRAFTS = {
 
 local NONE, TO_CRAFT, READY, TURNED_IN = "none", "toCraft", "ready", "turnedIn"
 local COLORS = {
-    [NONE]      = { 0.55, 0.55, 0.55, 0.35 },   -- not picked up
-    [TO_CRAFT]  = { 1, 0.7, 0.2, 1 },           -- amber
-    [READY]     = { 0.3, 0.85, 1, 1 },          -- cyan
-    [TURNED_IN] = { 0.35, 0.9, 0.35, 1 },       -- green
+    [NONE]      = { 0.55, 0.55, 0.55, 0.35 },   -- not picked up: faint
+    [TO_CRAFT]  = { 1, 0.7, 0.2, 1 },           -- picked up, not crafted: amber
+    [READY]     = { 0.35, 0.9, 0.35, 1 },       -- crafted, not turned in: green
+    [TURNED_IN] = { 0.6, 0.6, 0.6, 1 },         -- turned in: grey
 }
 local STATUS_TEXT = {
     [NONE]      = WRITCRAFTER_STATUS_NONE,
@@ -45,23 +45,13 @@ local function TurnedIn()
     return WC.character.writTurnedIn
 end
 
--- [quest name] = true: the daily writ has moved on from its crafting step to delivery. The game
--- doesn't call such a quest complete (the delivery is still a task), and the delivery task's
--- wording is the only other difference, so the step change is watched instead (any language).
--- Kept with the character; forgotten when the quest leaves the journal.
-local function Ready()
-    WC.character.writReady = WC.character.writReady or {}
-    return WC.character.writReady
-end
-
 -- Each craft's daily writ status, and whether any daily writ is in the journal.
 local function Read()
     local result, any = {}, false
     for _, entry in ipairs(WC.Daily.Quests()) do
         local craft = WC.Daily.DailyCraft(entry.quest)
         if craft then
-            local ready = Ready()[entry.quest] or GetJournalQuestIsComplete(entry.questIndex)
-            result[craft] = ready and READY or TO_CRAFT
+            result[craft] = WC.Daily.IsReadyToDeliver(entry.quest) and READY or TO_CRAFT
             any = true
         end
     end
@@ -83,7 +73,6 @@ function Status.Refresh()
         -- logging in may just not be loaded yet, so nothing is forgotten then.)
         if not any and GetNumJournalQuests() > 0 then
             ZO_ClearTable(TurnedIn())
-            ZO_ClearTable(Ready())
         end
         strip:SetHidden(true)
         window:SetMouseEnabled(false)   -- nothing to grab while it's empty
@@ -98,12 +87,17 @@ function Status.Refresh()
     window:SetMouseEnabled(true)
 end
 
+-- A craft's status as last drawn ("none", "toCraft", "ready", "turnedIn"), for the offline test.
+function Status.StatusOf(craft)
+    return statuses[craft]
+end
+
 local function RefreshSoon()
     WC.Util.Later("WritStatusRefresh", 300, Status.Refresh)
 end
 Status.RefreshSoon = RefreshSoon
 
--- A daily writ was turned in: its craft shows green until the strip empties.
+-- A daily writ was turned in: its craft shows grey until the strip empties.
 local function OnQuestComplete(_, questName, _, _, _, _, questType)
     if questType == QUEST_TYPE_CRAFTING then
         local craft = WC.Dialogs.WritCraft(questName)
@@ -114,21 +108,8 @@ local function OnQuestComplete(_, questName, _, _, _, _, questType)
     RefreshSoon()
 end
 
--- A daily writ moving on to its next main step has everything crafted: it's ready to deliver
--- (also when crafted by hand).
-local function OnJournalChanged(event, ...)
-    if event == EVENT_QUEST_ADVANCED then
-        local questIndex, questName, isPushed, isComplete, mainStepChanged = ...
-        if WC.settings.logLevel >= WC.Log.LEVEL_DEBUG and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then
-            WC.Log.Debug(string.format("Quest advanced: %s, pushed %s, complete %s, main step changed %s",
-                tostring(questName), tostring(isPushed), tostring(isComplete), tostring(mainStepChanged)))
-        end
-        if mainStepChanged and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING and WC.Daily.DailyCraft(questName) then
-            Ready()[questName] = true
-        end
-    elseif event == EVENT_QUEST_REMOVED then
-        Ready()[select(3, ...)] = nil
-    end
+-- Anything in the journal changed (a task's count, a quest added, advanced or removed): redraw.
+local function OnJournalChanged()
     RefreshSoon()
 end
 

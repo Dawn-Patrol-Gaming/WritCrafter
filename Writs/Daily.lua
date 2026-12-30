@@ -34,10 +34,19 @@ local resolved = {}
 --              current, max, master, writ, info }. master: the game gives master writ details
 --              for it (a craft, or an item); writ and info: those details, when WritCrafter can
 --              craft that writ (see WC.Master.FromInfo).
---   daily      conditions that aren't master writs', nor any task of a master writ quest
+--   daily      craft and collect tasks (WORK_TYPES) that aren't master writs', nor any task of a master writ quest
 --              WritCrafter knows (its delivery tasks are never daily crafting tasks)
 local snapshot
 local generation = 0
+
+-- Quest task types that ask to make or fetch something (QuestConditionType in the game's API).
+-- Anything else, such as the delivery, isn't work for a station.
+local WORK_TYPES = {
+    [QUEST_CONDITION_TYPE_CRAFT_ITEM] = true, [QUEST_CONDITION_TYPE_CRAFT_RANDOM_WRIT_ITEM] = true,
+    [QUEST_CONDITION_TYPE_COLLECT_ITEM] = true, [QUEST_CONDITION_TYPE_HAS_ITEM] = true,
+    [QUEST_CONDITION_TYPE_GATHER_ITEM] = true, [QUEST_CONDITION_TYPE_GATHER_ITEM_TYPE] = true,
+    [QUEST_CONDITION_TYPE_GATHER_ITEM_TRAIT] = true,
+}
 local journalListeners = {}
 
 -- Quests are known by name everywhere (saved details, badges, writ boards). Two can share one
@@ -84,12 +93,13 @@ local function Snapshot()
             quests[#quests + 1] = { questIndex = questIndex, quest = quest }
             for stepIndex = 1, GetJournalQuestNumSteps(questIndex) do
                 for conditionIndex = 1, GetJournalQuestNumConditions(questIndex, stepIndex) do
-                    local text, current, max, _, _, _, isVisible = GetJournalQuestConditionInfo(questIndex, stepIndex, conditionIndex)
+                    local text, current, max, _, _, _, isVisible, conditionType =
+                        GetJournalQuestConditionInfo(questIndex, stepIndex, conditionIndex)
                     if isVisible and text and text ~= "" and max and max > 0 then
                         local info = WC.Master.ReadInfo(questIndex, stepIndex, conditionIndex)
                         conditions[#conditions + 1] = {
                             questIndex = questIndex, stepIndex = stepIndex, conditionIndex = conditionIndex,
-                            quest = quest, text = text, current = current, max = max,
+                            quest = quest, text = text, current = current, max = max, conditionType = conditionType,
                             master = WC.Master.IsWritInfo(info),
                             writ = WC.Master.FromInfo(info, max), info = info,
                         }
@@ -135,9 +145,12 @@ function Daily.Conditions(includeMaster)
         return s.conditions
     end
     if not s.daily then
+        -- Only tasks that ask for something to be made or fetched: the delivery task (and anything
+        -- else) is nothing a station, the bank or an acquire check could do.
         local daily = {}
         for _, condition in ipairs(s.conditions) do
-            if not condition.master and not WC.Master.IsAcceptedQuest(condition.quest) then
+            if not condition.master and not WC.Master.IsAcceptedQuest(condition.quest)
+                and WORK_TYPES[condition.conditionType] then
                 daily[#daily + 1] = condition
             end
         end
@@ -154,14 +167,16 @@ function Daily.ListQuests()
             WC.Log.Say(zo_strformat("<<1>>:", GetJournalQuestName(questIndex)))
             for stepIndex = 1, GetJournalQuestNumSteps(questIndex) do
                 for conditionIndex = 1, GetJournalQuestNumConditions(questIndex, stepIndex) do
-                    local text, current, max, _, _, _, isVisible = GetJournalQuestConditionInfo(questIndex, stepIndex, conditionIndex)
+                    local text, current, max, _, _, _, isVisible, conditionType =
+                        GetJournalQuestConditionInfo(questIndex, stepIndex, conditionIndex)
                     local info = { GetQuestConditionMasterWritInfo(questIndex, stepIndex, conditionIndex) }
                     for i = 1, 9 do
                         info[i] = tostring(info[i])
                     end
-                    WC.Log.Say(string.format("  %d.%d %s (%s/%s)%s master=%s [%s]", stepIndex, conditionIndex,
+                    WC.Log.Say(string.format("  %d.%d %s (%s/%s)%s type=%s%s master=%s [%s]", stepIndex, conditionIndex,
                         (text and text ~= "") and text or "(no text)", tostring(current), tostring(max),
-                        isVisible and "" or " hidden",
+                        isVisible and "" or " hidden", tostring(conditionType),
+                        WORK_TYPES[conditionType] and " (craft or collect)" or "",
                         tostring(WC.Master.IsWritInfo(WC.Master.ReadInfo(questIndex, stepIndex, conditionIndex))),
                         table.concat(info, ", ")))
                 end
@@ -172,6 +187,23 @@ end
 
 function Daily.HasAny()
     return #Snapshot().quests > 0
+end
+
+-- Whether a quest has made or fetched everything and only its delivery is left: none of its tasks
+-- that ask to craft or collect something is still short. By the tasks' types, so it works in any
+-- language and however the items were made. (The game sends no event when the last item is made:
+-- the step just changes to the delivery.)
+function Daily.IsReadyToDeliver(quest)
+    local any = false
+    for _, condition in ipairs(Snapshot().conditions) do
+        if condition.quest == quest then
+            any = true
+            if WORK_TYPES[condition.conditionType] and condition.current < condition.max then
+                return false
+            end
+        end
+    end
+    return any
 end
 
 -- The craft of a daily writ quest, by the name it's known by here, or nil (also for a master writ,

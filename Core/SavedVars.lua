@@ -153,6 +153,7 @@ function SavedVars.Init()
         sv.characters[characterId] = character
     end
     character.name = zo_strformat("<<1>>", GetUnitName("player"))
+    character.writReady = nil   -- no longer kept: the status strip reads the quests' tasks
     -- Characters that have only ever used Account Wide keep no settings of their own in the
     -- file; they get a working table that's saved only once they switch (SetScope).
     if character.characterSeeded then
