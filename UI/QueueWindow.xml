@@ -79,7 +79,8 @@
                     <Anchor point="LEFT" relativeTo="$(parent)Show" relativePoint="RIGHT" offsetX="24" />
                 </Label>
                 <Control name="$(parent)Place" inherits="ZO_ComboBox">
-                    <Dimensions x="170" y="28" />
+                    <!-- Wide enough for "Backpack and bank" beside the dropdown arrow. -->
+                    <Dimensions x="210" y="28" />
                     <Anchor point="LEFT" relativeTo="$(parent)PlaceLabel" relativePoint="RIGHT" offsetX="10" />
                 </Control>
                 <!-- Holiday writs (New Life charity writs): ticked, they're listed too. -->

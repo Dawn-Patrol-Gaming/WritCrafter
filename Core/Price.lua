@@ -94,8 +94,10 @@ function Price.SourceName(sourceKey)
     return stringId and GetString(stringId) or tostring(sourceKey)
 end
 
+-- Gold for display: whole above 100 or when it is whole ("0", "1,281"); one decimal for small
+-- unit prices ("12.5").
 function Price.Format(gold)
-    if gold >= 100 then
+    if gold >= 100 or gold == zo_floor(gold) then
         return ZO_CommaDelimitNumber(zo_round(gold))
     end
     return string.format("%.1f", gold)
