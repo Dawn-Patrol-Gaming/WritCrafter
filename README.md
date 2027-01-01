@@ -73,7 +73,7 @@ of control, translated into 9 languages. Beyond what WritCrafter covers, they of
 - a choice of how reagents are picked: by stock, by price (Master Merchant, TTC or ATT), or in
   your own order;
 - crafting extra potions or food in bulk while you're at the station;
-- Witches Festival writs (WritCrafter hasn't been tested with event writs yet).
+- Witches Festival writs (WritCrafter handles only the New Life Festival's charity writs).
 
 All four have been used by many players for years. WritCrafter is a new pre-release, tested on
 one account, English only, and PC/Mac only.
@@ -97,10 +97,11 @@ The parts I use, in one place, plus a few ideas of my own:
 
 ### If you switch
 
-Disable the add-ons above before using WritCrafter: they answer the same dialogs and craft at
-the same stations, and two add-ons doing that at once will get in each other's way. If any of
-them is still running, WritCrafter says so in a dialog when the UI loads (you can turn this off
-under Settings, General).
+Disable the add-ons above before using WritCrafter (under Add-ons in the game, or by moving
+their folders out of your AddOns folder): they answer the same dialogs and craft at the same
+stations, and two add-ons doing that at once will get in each other's way. If any of them is
+still running, WritCrafter says so in a dialog when the UI loads (you can turn this off under
+Settings, General). Their saved settings aren't read or changed; WritCrafter starts with its own.
 
 - Dolgubon's Lazy Writ Crafter, and LibLazyCrafting unless another add-on needs it
   (WritCrafter has its own crafting engine)
@@ -114,11 +115,22 @@ doesn't do, and the two don't get in each other's way.
 
 ## Installing
 
-1. Install the required libraries above.
-2. Put the `WritCrafter` folder in your AddOns folder, named exactly **`WritCrafter`**:
+WritCrafter isn't on ESOUI or Minion yet. To install it from GitHub:
+
+1. Install the required libraries above (from ESOUI or with Minion).
+2. On this repository's page, click **Code → Download ZIP** and extract it.
+3. Rename the extracted folder from `WritCrafter-main` to exactly **`WritCrafter`**, and delete
+   the `tests`, `docs` and `scripts` folders inside it. They're only for developing WritCrafter;
+   `tests` holds a separate test add-on that would otherwise show in your add-on list with a
+   missing dependency.
+4. Move the folder into your AddOns folder, so that this file exists:
    `Documents\Elder Scrolls Online\live\AddOns\WritCrafter\WritCrafter.txt`
    (If your Documents folder lives elsewhere, use that one.)
-3. In game, enable WritCrafter under Add-ons, disable the add-ons it replaces, and log in.
+5. Disable the add-ons WritCrafter replaces (see [If you switch](#if-you-switch)).
+6. In game, enable WritCrafter under Add-ons and log in, or type `/reloadui`.
+
+**Updating:** replace the `WritCrafter` folder the same way, then `/reloadui`. Your settings are
+kept: they live in `SavedVariables\WritCrafter.lua`, not in the add-on's folder.
 
 Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
 
@@ -148,6 +160,9 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
   Crafting Stations** (WritCrafter learns which sets yours have each time you use one).
 - **Mimic stones:** used when a style material is excluded or you have none (setting, with a
   per-writ override in the queue window).
+- **Untranslated runes and undiscovered traits:** a glyph whose runes you haven't translated
+  yet, or a potion whose reagents' traits you haven't discovered, is crafted one at a time: the
+  first craft teaches it, as the game requires.
 - **Accept and turn in:** the *Accept crafted master writs* button, keybind or `/wc accept` accepts
   the writs whose items are already crafted. Talking to Rolis Hlaalu then hands them all in, ends
   the conversation and accepts the next batch.
@@ -175,6 +190,10 @@ Settings: **Settings → Add-ons → WritCrafter**, or type `/wc settings`.
   them are rejected. By default that's expensive materials, every alchemy reagent that isn't an
   overland plant, and style materials NPC stylemasters don't sell. Change any of them in the
   exclusions window (`/wc exclusions`) or by right-clicking a material.
+- **The default list:** on a new install, a short list of expensive materials starts excluded
+  (among them Kuta, Hakeijo, Indeko, Dawn-Prism, Potent Nirncrux, Columbine and Violet
+  Coprinus). After that only your own choices count. **Reset this category** in the exclusions
+  window clears that category's choices and puts the defaults back, the list included.
 - **Gold writs** can be excluded per craft, and master writs can be rejected above a maximum gold
   cost per voucher.
 
@@ -365,6 +384,8 @@ progress and no reward items waiting: then only points 1 and 3 apply.
 - Daily alchemy writs that need an excluded reagent are not abandoned for you: WritCrafter won't
   hand the reagent over (unless you allow it) and leaves the writ at the crate.
 - Station markers are shown in houses only.
+- Holiday writs other than the New Life Festival's charity writs (e.g. Witches Festival) are
+  left alone.
 
 ## Credits
 
