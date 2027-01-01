@@ -2,7 +2,7 @@
     <Controls>
         <!-- One sealed writ. Rows are pooled by the scroll list, so only the visible ones exist. -->
         <Control name="WritCrafterQueueRow" virtual="true" mouseEnabled="true">
-            <Dimensions x="1130" y="32" />
+            <Dimensions x="1150" y="32" />
             <OnMouseEnter>WritCrafter.QueueWindow.OnRowEnter(self)</OnMouseEnter>
             <OnMouseExit>WritCrafter.QueueWindow.OnRowExit(self)</OnMouseExit>
             <OnMouseUp>WritCrafter.QueueWindow.OnRowMouseUp(self, button, upInside)</OnMouseUp>
@@ -50,7 +50,7 @@
         </Control>
 
         <TopLevelControl name="WritCrafterQueueWindow" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true">
-            <Dimensions x="1180" y="700" />
+            <Dimensions x="1200" y="700" />
             <Anchor point="CENTER" />
             <Controls>
                 <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop" />
@@ -63,7 +63,7 @@
                     <OnClicked>WritCrafter.QueueWindow.Close()</OnClicked>
                 </Button>
                 <Label name="$(parent)Hint" font="ZoFontGame">
-                    <Dimensions x="1140" />
+                    <Dimensions x="1160" />
                     <Anchor point="TOPLEFT" offsetX="20" offsetY="50" />
                 </Label>
 
@@ -159,7 +159,7 @@
                 </Label>
 
                 <Label name="$(parent)Summary" font="ZoFontGame">
-                    <Dimensions x="1140" />
+                    <Dimensions x="1160" />
                     <Anchor point="BOTTOMLEFT" offsetX="20" offsetY="-52" />
                 </Label>
                 <Button name="$(parent)DequeueAll" inherits="ZO_DefaultButton">
